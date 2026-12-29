@@ -8,11 +8,11 @@ on:
         description: Xcode build host
         type: choice
         default: macos-15-intel
-        options: [macos-latest, macos-15-intel]
+        options: [macos-latest, macos-15-intel, macos-26-intel]
 permissions:
   contents: write
 concurrency:
-  group: humm-ios-build
+  group: humm-ios-build-${{ inputs.runner || 'macos-15-intel' }}
   cancel-in-progress: false
 jobs:
   ios:
