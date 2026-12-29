@@ -3,14 +3,20 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Xcode build host
+        type: choice
+        default: macos-latest
+        options: [macos-latest, macos-15-intel]
 permissions:
   contents: write
 concurrency:
-  group: humm-release
+  group: humm-ios-build
   cancel-in-progress: false
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
