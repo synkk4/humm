@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AsciiObject, followTrack, tissue } from "@violet/desktop";
+  import { AsciiObject, tissue } from "@violet/desktop";
   import { prefersReducedMotion } from "svelte/motion";
   let {
     page,
@@ -43,28 +43,66 @@
     web: [22, -33],
     settings: [22, -31],
   };
-  const path = $derived.by(() => {
-    const [x, y] = positions[page] || positions.today;
-    return (seconds: number) => {
-      return {
-        x: x + Math.sin(seconds * 0.32) * 3,
-        y: y + Math.sin(seconds * 0.5) * 1.8,
-        scale: 1 + 0.02 * Math.sin(seconds * 1.5),
-        rotation: Math.sin(seconds * 0.43) * 3,
-      };
+  let visible = $state(!document.hidden);
+  let awake = $state(true);
+  let restTimer: number;
+  function wake() {
+    awake = true;
+    clearTimeout(restTimer);
+    restTimer = window.setTimeout(() => (awake = false), 12000);
+  }
+  $effect(() => {
+    void page;
+    void activity;
+    wake();
+    return () => clearTimeout(restTimer);
+  });
+  const animate = $derived(
+    motion && visible && awake && !prefersReducedMotion.current,
+  );
+  const position = $derived(positions[page] || positions.today);
+  let track: HTMLDivElement;
+  $effect(() => {
+    if (!animate) return;
+    // Sample the slow cloud drift independently from the graph's frame rate.
+    const start = performance.now();
+    const drift = () => {
+      if (document.hidden) return;
+      const t = (performance.now() - start) / 1000;
+      track.style.transform =
+        "translate3d(" +
+        Math.sin(t * 0.32) * 3 +
+        "vw," +
+        Math.sin(t * 0.5) * 1.8 +
+        "vh,0) rotate(" +
+        Math.sin(t * 0.43) * 3 +
+        "deg)";
+      track.style.setProperty("--wave", String(Math.sin(t * 0.45)));
+    };
+    const timer = setInterval(drift, 100);
+    return () => {
+      clearInterval(timer);
+      if (!motion || prefersReducedMotion.current) {
+        track.style.transform = "";
+        track.style.removeProperty("--wave");
+      }
     };
   });
 </script>
 
-<div class="sky" aria-hidden="true">
+<svelte:document
+  onvisibilitychange={() => {
+    visible = !document.hidden;
+    if (visible) wake();
+  }}
+/>
+<svelte:window onpointerdown={wake} onkeydown={wake} />
+<div class="sky" aria-hidden="true" data-animate={animate}>
   <div
     class="track"
-    {@attach (node) =>
-      followTrack(node, () => ({
-        path,
-        motion: motion && !prefersReducedMotion.current,
-        paused: false,
-      }))}
+    bind:this={track}
+    style:left={position[0] + 50 + "%"}
+    style:top={position[1] + 50 + "%"}
   >
     <div class="puff">
       {#if artMode === "tissue"}
@@ -74,7 +112,7 @@
           speed={0.075}
           wind={1.05}
           {activity}
-          {motion}
+          motion={animate}
           {palette}
         />
       {:else}
@@ -103,43 +141,28 @@
 
 <style>
   .billow {
-    display: block;
+    transform: perspective(780px) rotateY(calc(var(--wave, 0) * 12deg))
+      skewX(calc(var(--wave, 0) * -2deg))
+      scaleY(calc(1 + var(--wave, 0) * 0.055));
   }
-  @media (prefers-reduced-motion: no-preference) {
-    :global([data-motion="true"]) .billow {
-      animation: wave 9s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes wave {
-    0% {
-      transform: perspective(780px) rotateY(-13deg) skewX(3deg) scaleY(0.94);
-    }
-    50% {
-      transform: perspective(780px) rotateY(4deg) skewX(-2deg) scaleY(1.06);
-    }
-    100% {
-      transform: perspective(780px) rotateY(13deg) skewX(2deg) scaleY(0.96);
-    }
-  }
-  .sky,
-  .track {
+  .sky {
     position: fixed;
     inset: 0;
     overflow: clip;
     pointer-events: none;
-  }
-  .sky {
     z-index: 0;
   }
   .track {
-    overflow: visible;
-  }
-  .puff {
     position: absolute;
     width: min(39vw, 540px);
-    top: 50%;
-    left: 50%;
     translate: -50% -50%;
+  }
+  .sky[data-animate="true"] .track {
+    transition:
+      left 0.65s ease,
+      top 0.65s ease;
+  }
+  .puff {
     opacity: 0.92;
   }
   .puff :global(.vt-object) {
@@ -169,7 +192,7 @@
     font-size: 0.68em;
   }
   @media (prefers-reduced-motion: no-preference) {
-    :global([data-motion="true"]) span {
+    .sky[data-animate="true"] span {
       animation: blink 6s infinite;
     }
   }
@@ -185,10 +208,10 @@
     }
   }
   @media (max-width: 650px) {
-    .puff {
+    .track {
       width: 50vw;
-      left: 55%;
-      top: calc(50% - 9dvh);
+      margin-left: 5vw;
+      margin-top: -9dvh;
     }
   }
 </style>

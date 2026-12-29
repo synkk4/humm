@@ -173,6 +173,10 @@
   });
   function widget(tap = false) {
     if (!native) return;
+    if (/android/i.test(navigator.userAgent)) {
+      if (tap && haptics) navigator.vibrate?.(14);
+      return;
+    }
     const list = entries.filter((e) => e.kind === "task" && e.day === today);
     const snapshot = JSON.stringify({
       day: today,

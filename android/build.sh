@@ -17,6 +17,9 @@ cp android/MainActivity.kt "$main/java/com/synkk4/humm/"
 if ! grep -q ACCESS_LOCAL_NETWORK "$main/AndroidManifest.xml"; then
   sed -i '/android.permission.INTERNET/a\    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />' "$main/AndroidManifest.xml"
 fi
+if ! grep -q android.permission.VIBRATE "$main/AndroidManifest.xml"; then
+  sed -i '/android.permission.INTERNET/a\    <uses-permission android:name="android.permission.VIBRATE" />' "$main/AndroidManifest.xml"
+fi
 icons=$(mktemp -d)
 trap 'rm -rf "$icons"' EXIT
 npx tauri icon src-tauri/icons/icon.png --output "$icons"
