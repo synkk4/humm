@@ -1,0 +1,27 @@
+{
+  "name": "humm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@violet/desktop": "file:vendor/violet-desktop-0.1.0.tgz",
+    "@tauri-apps/api": "^2",
+    "svelte": "^5.35",
+    "@lucide/svelte": "^0.540.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@sveltejs/vite-plugin-svelte": "^6",
+    "vite": "^7",
+    "typescript": "^5",
+    "svelte-check": "^4",
+    "prettier": "^3",
+    "prettier-plugin-svelte": "^3"
+  }
+}

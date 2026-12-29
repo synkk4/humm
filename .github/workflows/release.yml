@@ -1,0 +1,64 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: humm-release
+  cancel-in-progress: false
+jobs:
+  ios:
+    runs-on: macos-15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm ci
+          npm run check
+          npm run build
+          brew install xcodegen
+          rustup target add aarch64-apple-ios
+          npm run tauri ios init -- --ci
+          npm run tauri icon -- src-tauri/icons/icon.png --output /tmp/humm-icons
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol --target aarch64-apple-ios --release
+          python3 -m venv /tmp/env
+          /tmp/env/bin/pip install pyyaml
+          /tmp/env/bin/python ios/project.py
+      - working-directory: src-tauri/gen/apple
+        run: |
+          xcodegen generate
+          xcodebuild -project humm.xcodeproj -scheme humm_iOS -configuration release -sdk iphoneos -destination 'generic/platform=iOS' CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/products" CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R "$RUNNER_TEMP/products/humm.app" Payload/
+          codesign -f -s - --entitlements Widgets.entitlements Payload/humm.app/PlugIns/HummWidgets.appex
+          codesign -f -s - --entitlements humm_iOS/humm_iOS.entitlements Payload/humm.app
+          zip -qry "$GITHUB_WORKSPACE/humm.ipa" Payload
+      - name: publish and verify
+        run: |
+          tag="v$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+          if ! gh release view "$tag" >/dev/null; then
+            gh release create "$tag" humm.ipa --target "$GITHUB_SHA" --title "humm $tag" --generate-notes
+          elif ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq humm.ipa; then
+            gh release upload "$tag" humm.ipa
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/humm.ipa"
+          curl --fail --location --retry 6 --retry-all-errors "$url" -o verified.ipa
+          date=$(gh release view "$tag" --json publishedAt --jq .publishedAt)
+          git fetch origin main
+          git worktree add --detach /tmp/feed origin/main
+          cd /tmp/feed
+          python3 ios/source.py "$GITHUB_WORKSPACE/verified.ipa" "$url" "$date"
+          git config user.name github-actions
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "publish $tag in SideStore"
+            git push origin HEAD:main
+          fi
