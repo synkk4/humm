@@ -7,16 +7,16 @@ on:
       runner:
         description: Xcode build host
         type: choice
-        default: macos-15-intel
+        default: macos-26-intel
         options: [macos-latest, macos-15-intel, macos-26-intel]
 permissions:
   contents: write
 concurrency:
-  group: humm-ios-build-${{ inputs.runner || 'macos-15-intel' }}
+  group: humm-ios-build
   cancel-in-progress: false
 jobs:
   ios:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -41,7 +41,9 @@ jobs:
         with:
           path: src-tauri/target
           key: ios-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: ios-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+          restore-keys: |
+            ios-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+            ios-${{ runner.arch }}-
       - name: compile Rust for iPhone
         run: |
           cargo rustc --lib --crate-type staticlib --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol --target aarch64-apple-ios --release

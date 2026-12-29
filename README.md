@@ -46,3 +46,13 @@ Rust exchanges authenticated, encrypted snapshots up to 128 MiB. Every saved act
 Keep `com.synkk4.humm`, `com.synkk4.humm.widgets` and `group.com.synkk4.humm` stable. Increase the version and iOS bundleVersion in `src-tauri/tauri.conf.json` for each new IPA and keep package versions aligned. Push a matching v-prefixed tag or run **release** on main. Use a fresh version for changed binaries.
 
 The macOS job builds an ad-hoc signed package for SideStore, publishes the IPA on GitHub Releases, retrieves it over public HTTPS, checks the packaged app and extension plists and updates the [source](source.json) on main. Reruns reuse the published file and merge by packaged version and build. The feed uses the release publication date and downloaded byte count. The first successful release populates the versions list.
+
+## Android APK
+
+Use JDK 17, the Android SDK with platforms 36 and 37, build tools 37.0.0, NDK 28.2.13676358 and the Rust Android targets. Set JAVA_HOME and ANDROID_HOME or use Violet's adjacent local toolchain. Run `npm ci`, then `npm run android:apk`. The script creates the Tauri Android host, applies native safe areas, compiles all four architectures, aligns the APK, signs it and checks its signature. Use `npm run android:apk -- --target aarch64` for an ARM64-only export.
+
+Keep the app signing keystore `humm.p12` and its password file `password` in `~/.local/share/humm-signing` or point HUMM_SIGNING_DIR at the directory containing both. Back up the signing identity privately for future updates. Output goes to `artifacts/humm.apk`. Android Back dismisses open sheets and idea details before navigating history.
+
+## Revisiting entries
+
+Select an orb to zoom in. Drag to orbit or use the arrow keys, then reset to return to the full web. Motion follows your accessibility and appearance settings. In settings choose a cloud or tissue, or remove individual sound effects and restore them later. Deleting an idea removes all of its thoughts, including any that sync later. An individual thought can be removed independently.

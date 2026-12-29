@@ -48,6 +48,23 @@
         year: "numeric",
       })
       .toLowerCase();
+  let pending = $state<Entry>();
+  let dialog: HTMLDialogElement;
+  function confirmDelete(entry: Entry) {
+    pending = entry;
+    dialog.showModal();
+  }
+  async function remove() {
+    const entry = pending;
+    if (!entry) return;
+    if (await add("remove", "", 0, entry.id)) {
+      if (entry.kind === "idea") {
+        delete drafts[entry.id];
+        thread = "";
+      }
+      dialog.close();
+    }
+  }
   async function start() {
     if (!title.trim()) return;
     if (await add("idea", title)) {
@@ -63,6 +80,26 @@
   }
 </script>
 
+<dialog
+  bind:this={dialog}
+  aria-label="confirm deletion"
+  onkeydown={(e) => e.stopPropagation()}
+>
+  {#if pending}
+    <h2>
+      {pending.kind === "idea"
+        ? "delete this idea and all its thoughts?"
+        : "delete this thought?"}
+    </h2>
+    <p class="prose">{pending.text}</p>
+    <div class="row spread">
+      <Button onclick={() => dialog.close()}>cancel</Button><Button
+        variant="primary"
+        onclick={remove}>delete</Button
+      >
+    </div>
+  {/if}
+</dialog>
 {#if current}
   <div class="detail">
     <Button variant="quiet" onclick={() => (thread = "")}
@@ -70,7 +107,12 @@
     >
     <Panel title="idea">
       <h2>{current.text}</h2>
-      <small>started {stamp(current.day)}</small>
+      <div class="row spread">
+        <small>started {stamp(current.day)}</small><Button
+          variant="quiet"
+          onclick={() => current && confirmDelete(current)}>delete idea</Button
+        >
+      </div>
       <form
         onsubmit={(e) => {
           e.preventDefault();
@@ -98,8 +140,13 @@
       </form>
       {#each parts.get(thread) || [] as part}
         <article>
-          <small>{stamp(part.day)}</small>
-          <div>{part.text}</div>
+          <div class="row spread">
+            <small>{stamp(part.day)}</small><Button
+              variant="quiet"
+              onclick={() => confirmDelete(part)}>delete thought</Button
+            >
+          </div>
+          <div class="prose">{part.text}</div>
         </article>
       {/each}
     </Panel>
@@ -148,6 +195,24 @@
 {/if}
 
 <style>
+  dialog {
+    background: var(--vt-panel);
+    color: var(--vt-text);
+    border: 1px solid var(--vt-edge);
+    width: min(90vw, 420px);
+    padding: 1.5em;
+  }
+  dialog::backdrop {
+    background: #060311b8;
+  }
+  dialog p {
+    max-height: 38dvh;
+    overflow: auto;
+  }
+  .prose {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));

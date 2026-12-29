@@ -46,13 +46,15 @@ struct Card: View {
                 }
             } else { Text(entry.mood).bold() }
             Text(entry.progress).font(.caption)
-        }.fontDesign(.monospaced)
+        }.font(.system(.body, design: .monospaced))
         if #available(iOSApplicationExtension 17.0, *) {
             content.containerBackground(.background, for: .widget)
         } else { content.padding() }
     }
 }
 struct HummWidget: Widget {
+    init() { self.weekly = false }
+    init(weekly: Bool) { self.weekly = weekly }
     let weekly: Bool
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: weekly ? "week" : "today", provider: Provider()) {

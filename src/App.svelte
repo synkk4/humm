@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import {
     AppShell,
+    Dropdown,
     Menu,
     Button,
     Panel,
@@ -26,6 +27,7 @@
     Cloud,
     Feather,
   } from "@lucide/svelte";
+  import { onBackButtonPress } from "@tauri-apps/api/app";
   import { invoke } from "@tauri-apps/api/core";
   import {
     native,
@@ -35,9 +37,11 @@
     moods,
     colors,
     sound,
+    pitches,
     type Entry,
   } from "./data";
   import Graph from "./Graph.svelte";
+  import Excerpt from "./Excerpt.svelte";
   import Buddy from "./Buddy.svelte";
   import Ideas from "./Ideas.svelte";
   const tabs = [
@@ -123,7 +127,16 @@
     ),
   );
   const recorded = $derived(new Set(entries.map((e) => e.day)));
+  let artMode = $state(localStorage.getItem("humm.object") || "cloud");
+  let deleted = $state<string[]>(
+    JSON.parse(localStorage.getItem("humm.deletedSounds") || "[]"),
+  );
+  $effect(() => {
+    localStorage.setItem("humm.object", artMode);
+    localStorage.setItem("humm.deletedSounds", JSON.stringify(deleted));
+  });
   function play(kind: string) {
+    if (deleted.includes(kind)) return;
     if (sounds) sound(kind);
   }
   function browse(e: Entry) {
@@ -134,7 +147,7 @@
   }
   function feedbackClick(e: MouseEvent) {
     const button = (e.target as Element).closest("button,summary");
-    if (!button) return;
+    if (!button || button.closest(".effects")) return;
     if (button.closest(".faces")) play("face");
     else if (button.closest("nav")) play("nav");
     else if (button.closest(".vt-menu")) play("point");
@@ -177,11 +190,15 @@
     );
   }
   let revision = 0;
+  let lastCount = -1;
   async function refresh() {
     const current = ++revision;
     try {
+      const count = native ? await invoke<number>("entry_count") : -1;
+      if (native && count === lastCount) return;
       const result = await journal();
       if (current === revision) {
+        lastCount = count;
         entries = result;
         widget();
       }
@@ -241,7 +258,7 @@
     busy = true;
     error = "";
     status = "";
-    if (sounds) sound(kind);
+    play(kind);
     try {
       ++revision;
       entries = await journal({
@@ -261,7 +278,7 @@
             : kind === "open"
               ? "take your time."
               : kind === "remove"
-                ? "mood removed"
+                ? "removed"
                 : "saved";
       return true;
     } catch (e) {
@@ -302,6 +319,34 @@
       },
     );
   }
+  let sheet = $state<HTMLDialogElement | null>(null);
+  onMount(() => {
+    if (!native || !/android/i.test(navigator.userAgent)) return;
+    const observer = new MutationObserver(
+      () => (sheet = document.querySelector("dialog[open]")),
+    );
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["open"],
+      subtree: true,
+      childList: true,
+    });
+    return () => observer.disconnect();
+  });
+  $effect(() => {
+    if (!native || !/android/i.test(navigator.userAgent) || (!sheet && !thread))
+      return;
+    const subscription = onBackButtonPress(() => {
+      if (sheet) {
+        if (sheet.classList.contains("vt-menu"))
+          sheet.dispatchEvent(new Event("cancel", { cancelable: true }));
+        else sheet.close();
+      } else thread = "";
+    });
+    return () => {
+      void subscription.then((handle) => handle.unregister());
+    };
+  });
   function keyboard(e: KeyboardEvent) {
     if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (e.key === "Escape") {
@@ -397,7 +442,8 @@
   {/snippet}
   {#if prefs.values.art}<Buddy
       {page}
-      motion={prefs.values.motion}
+      {artMode}
+      motion={prefs.values.motion && page !== "web"}
       palette={prefs.values.palette}
       activity={entries.length}
       {mood}
@@ -516,7 +562,7 @@
                 onclick={saveNote}>save <ArrowUp size={16} /></Button
               >
             </div>
-            {#each notes as note}
+            {#each notes as note (note.id)}
               <article>
                 <div class="row spread">
                   <small
@@ -540,7 +586,7 @@
                       >open idea <ArrowRight size={14} /></Button
                     >{/if}
                 </div>
-                <div class="prose">{note.text}</div>
+                <Excerpt text={note.text} />
               </article>
             {/each}
           </Panel>
@@ -664,6 +710,7 @@
         <Panel title="all time"
           >{#if entries.length}<Graph
               items={entries}
+              motion={prefs.values.motion}
               {play}
               visit={browse}
             />{:else}<p>
@@ -687,7 +734,37 @@
             <label
               ><input type="checkbox" bind:checked={haptics} /> haptics</label
             >
+            <div class="row spread">
+              background<Dropdown
+                label="background"
+                options={["cloud", "tissue"]}
+                bind:value={artMode}
+              />
+            </div>
             <Settings store={prefs} />
+            <details class="effects">
+              <summary>sound effects</summary>
+              {#each Object.keys(pitches) as effect}
+                <div class="row spread">
+                  <Button
+                    variant="quiet"
+                    disabled={deleted.includes(effect)}
+                    onclick={() => sound(effect)}>{effect}</Button
+                  >
+                  {#if deleted.includes(effect)}<Button
+                      variant="quiet"
+                      onclick={() =>
+                        (deleted = deleted.filter((k) => k !== effect))}
+                      >restore</Button
+                    >
+                  {:else}<Button
+                      variant="quiet"
+                      aria-label={"delete " + effect + " sound"}
+                      onclick={() => deleted.push(effect)}>delete</Button
+                    >{/if}
+                </div>
+              {/each}
+            </details>
           </Panel>
           <Panel title="home sync">
             {#if native}

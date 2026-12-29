@@ -4,7 +4,7 @@ use chacha20poly1305::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     fs,
     io::{Read, Write},
     net::{Ipv4Addr, SocketAddrV4, TcpStream},
@@ -59,7 +59,30 @@ impl Store {
         }
         let ids: Vec<_> = incoming.keys().cloned().collect();
         self.data.entries.append(&mut incoming);
+        // Retain immutable IDs for offline deduplication, but erase deleted content.
+        let removed: HashSet<_> = self
+            .data
+            .entries
+            .values()
+            .filter(|e| e.kind == "remove")
+            .map(|e| e.parent.clone())
+            .collect();
+        let mut erased = Vec::new();
+        if !removed.is_empty() {
+            for (id, item) in self.data.entries.iter_mut() {
+                if item.kind != "remove"
+                    && item.kind != "deleted"
+                    && (removed.contains(id) || removed.contains(&item.parent))
+                {
+                    erased.push((id.clone(), item.clone()));
+                    item.kind = "deleted".into();
+                    item.text.clear();
+                    item.mood = 0;
+                }
+            }
+        }
         if let Err(e) = self.save(&self.data) {
+            self.data.entries.extend(erased);
             for id in ids {
                 self.data.entries.remove(&id);
             }
@@ -67,6 +90,10 @@ impl Store {
         }
         Ok(())
     }
+}
+#[tauri::command]
+fn entry_count(state: tauri::State<Shared>) -> Result<usize> {
+    Ok(state.lock().map_err(error)?.data.entries.len())
 }
 #[tauri::command]
 fn journal(state: tauri::State<Shared>, entry: Option<Entry>) -> Result<History> {
@@ -273,7 +300,7 @@ pub fn run() {
                                         let _ = serve(stream, &state);
                                     }
                                 } else {
-                                    std::thread::sleep(Duration::from_millis(150));
+                                    std::thread::sleep(Duration::from_millis(500));
                                 }
                             }
                         }
@@ -284,7 +311,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            journal, pairing, sync_home, feedback
+            entry_count,
+            journal,
+            pairing,
+            sync_home,
+            feedback
         ])
         .run(tauri::generate_context!())
         .expect("could not open humm");
@@ -349,6 +380,20 @@ mod tests {
                 assert_eq!(saved.entries["phone"].text, "read");
             }
         }
+        let mut store = state.lock().unwrap();
+        let mut removed = store.data.entries["phone"].clone();
+        removed.kind = "remove".into();
+        removed.parent = "phone".into();
+        removed.text.clear();
+        store
+            .merge([("deletion".into(), removed.clone())].into())
+            .unwrap();
+        removed.kind = "more".into();
+        removed.text = "offline thought".into();
+        store.merge([("late".into(), removed)].into()).unwrap();
+        let saved: Data = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(saved.entries["phone"].text.is_empty());
+        assert!(saved.entries["late"].text.is_empty());
         fs::remove_file(path).unwrap();
     }
 }

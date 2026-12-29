@@ -1,14 +1,18 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { renderer, project, type Camera } from "./orbit";
   import { Button, Menu } from "@violet/desktop";
-  import { RotateCcw, Plus, Minus, ArrowRight } from "@lucide/svelte";
+  import { RotateCcw, ArrowRight } from "@lucide/svelte";
   import { colors, moods, type Entry } from "./data";
   let {
     items,
     visit,
     play,
+    motion,
   }: {
     items: Entry[];
+    motion: boolean;
     visit: (entry: Entry) => void;
     play: (kind: string) => void;
   } = $props();
@@ -51,7 +55,33 @@
   let drag:
     | { id: number; x: number; y: number; moved: boolean; node: string }
     | undefined;
-  const active = $derived(index.get(hover || selected));
+  const active = $derived(index.get(selected));
+  const animate = $derived(motion && !prefersReducedMotion.current);
+  let shown = $state(false);
+  let visible = $state(!document.hidden);
+  let tooltip = $state({ x: 0, y: 0 });
+  let velocityX = 0,
+    velocityY = 0,
+    last = 0,
+    idleTimer = 0,
+    phase = 0,
+    lastMove = 0,
+    travel = 0;
+  let camera: Camera = {
+    width: 1,
+    height: 1,
+    x: 0,
+    y: 0,
+    ratio: 1,
+    zoom: 1,
+    yaw,
+    pitch,
+    focus: -1,
+  };
+  let engine: ReturnType<typeof renderer> | undefined;
+  let targetZoom = 1;
+  let restoring = $state(0);
+
   const choices = $derived(
     query.trim()
       ? items.filter((e) =>
@@ -62,7 +92,7 @@
       : items,
   );
   const menuItems = $derived(
-    choices.map((e) => ({
+    choices.slice(0, 50).map((e) => ({
       label: e.day + " · " + describe(e).slice(0, 64),
       run: () => choose(e.id),
     })),
@@ -117,12 +147,33 @@
       0.45,
       nodes.reduce((d, n) => Math.max(d, Math.hypot(n.x, n.y, n.z)), 0),
     );
-    return { nodes, edges, extent, order: [...nodes] };
+    return { nodes, edges, extent, ids };
   });
-  function draw() {
+  function draw(now: number) {
     frame = 0;
-    const ctx = canvas?.getContext("2d");
-    if (!ctx || !width || !height) return;
+    if (!engine || !width || !height || !shown || !visible) return;
+    const dt = Math.min(0.065, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (!animate) {
+      velocityX = velocityY = 0;
+      phase = 0;
+    }
+    if (!drag && animate) {
+      yaw += velocityX * dt;
+      pitch += velocityY * dt;
+      const friction = Math.exp(-4.3 * dt);
+      velocityX *= friction;
+      velocityY *= friction;
+    }
+    const moving = Math.abs(velocityX) + Math.abs(velocityY) > 0.012;
+    const ease = animate ? 1 - Math.exp(-dt * 12) : 1;
+    zoom += (targetZoom - zoom) * ease;
+    travel += ((selected ? 1 : 0) - travel) * ease;
+    const easing =
+      Math.abs(targetZoom - zoom) > 0.001 ||
+      Math.abs((selected ? 1 : 0) - travel) > 0.001;
+    const breathe = animate && !drag && !moving && !hover && !selected;
+    if (breathe) phase += dt;
     const ratio = Math.min(devicePixelRatio, 2);
     if (
       canvas.width !== Math.round(width * ratio) ||
@@ -131,80 +182,80 @@
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
     }
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    const { nodes, edges, extent, order } = scene;
-    const cy = Math.cos(yaw),
-      sy = Math.sin(yaw),
-      cp = Math.cos(pitch),
-      sp = Math.sin(pitch);
-    const scale = (Math.min(width, height) * 0.43 * zoom) / extent;
-    for (const n of nodes) {
-      const x = n.x * cy + n.z * sy,
-        z = n.z * cy - n.x * sy;
-      n.depth = (z * cp + n.y * sp) / extent;
-      const perspective = 3 / (3 - n.depth);
-      n.sx = width / 2 + x * scale * perspective;
-      n.sy = height / 2 + (n.y * cp - z * sp) * scale * perspective;
-      n.size = (nodes.length > 500 ? 3 : 6) * perspective * Math.sqrt(zoom);
+    camera = {
+      width,
+      height,
+      ratio,
+      yaw: yaw + Math.sin(phase * 0.27) * 0.14,
+      pitch: pitch + Math.sin(phase * 0.41) * 0.055,
+      zoom: zoom * (1 + 0.024 * Math.sin(phase * 1.25)),
+      x: 0,
+      y: 0,
+      focus: scene.ids.get(hover || selected) ?? -1,
+    };
+    const pivot = scene.ids.get(selected);
+    if (pivot !== undefined) {
+      const pos = project(scene.nodes[pivot], camera, scene.extent);
+      camera.x = (pos.x - width / 2) * travel;
+      camera.y = (pos.y - height / 2) * travel;
     }
-    order.sort((a, b) => a.depth - b.depth);
-    const focus = hover || selected;
-    for (const highlight of [false, true]) {
-      if (highlight && !focus) break;
-      ctx.beginPath();
-      for (const [i, j] of edges) {
-        const a = nodes[i],
-          b = nodes[j];
-        if ((a.id === focus || b.id === focus) !== highlight) continue;
-        ctx.moveTo(a.sx, a.sy);
-        ctx.lineTo(b.sx, b.sy);
-      }
-      ctx.strokeStyle = highlight
-        ? "#eadbff"
-        : focus
-          ? "#bba0ec24"
-          : "#bba0ec55";
-      ctx.lineWidth = highlight ? 1.6 : 1;
-      ctx.stroke();
+    engine.draw(camera);
+    if (hover && camera.focus >= 0) {
+      const pos = project(scene.nodes[camera.focus], camera, scene.extent);
+      tooltip = {
+        x: Math.max(0, Math.min(width - 210, pos.x - 100)),
+        y: pos.y < 60 ? pos.y + 24 : pos.y - 57,
+      };
     }
-    for (const n of order) {
-      const hit = focus === n.id;
-      ctx.fillStyle = n.color;
-      if (hit || nodes.length < 300) {
-        ctx.globalAlpha = hit ? 0.28 : 0.1;
-        ctx.beginPath();
-        ctx.arc(n.sx, n.sy, n.size * 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = hit ? 1 : 0.76 + n.depth * 0.23;
-      ctx.beginPath();
-      ctx.arc(n.sx, n.sy, n.size, 0, Math.PI * 2);
-      ctx.fill();
-      if (hit) {
-        ctx.strokeStyle = "white";
-        ctx.stroke();
-      }
-    }
-    ctx.globalAlpha = 1;
+    if (moving || easing) invalidate();
+    else if (breathe) idleTimer = window.setTimeout(invalidate, 38);
   }
   function invalidate() {
+    clearTimeout(idleTimer);
     if (!frame) frame = requestAnimationFrame(draw);
   }
   $effect(() => {
-    void scene;
+    void restoring;
+    const instance = renderer(canvas, scene);
+    engine = instance;
+    invalidate();
+    return () => {
+      instance.destroy();
+      engine = undefined;
+    };
+  });
+  $effect(() => {
     void width;
     void height;
     void selected;
     void hover;
+    void animate;
+    void shown;
+    void visible;
     invalidate();
   });
-  onMount(() => () => cancelAnimationFrame(frame));
+  onMount(() => {
+    canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+    canvas.addEventListener("webglcontextrestored", () => restoring++);
+    const observer = new IntersectionObserver(
+      ([entry]) => (shown = entry.isIntersecting),
+    );
+    observer.observe(canvas);
+    const visibility = () => (visible = !document.hidden);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
+      cancelAnimationFrame(frame);
+      clearTimeout(idleTimer);
+    };
+  });
   function hit(e: PointerEvent) {
-    let dist = e.pointerType === "touch" ? 24 : 14,
+    let dist = e.pointerType === "touch" ? 24 ** 2 : 14 ** 2,
       id = "";
     for (const n of scene.nodes) {
-      const d = Math.hypot(n.sx - e.offsetX, n.sy - e.offsetY);
+      const pos = project(n, camera, scene.extent);
+      const d = (pos.x - e.offsetX) ** 2 + (pos.y - e.offsetY) ** 2;
       if (d < dist) {
         dist = d;
         id = n.id;
@@ -213,36 +264,44 @@
     return id;
   }
   function choose(id: string) {
+    velocityX = velocityY = 0;
+    if (id !== selected) travel = 0;
     selected = id;
     hover = "";
+    targetZoom = id ? 3.2 : 1;
     play("point");
+    invalidate();
   }
   function move(e: PointerEvent) {
     if (!drag) {
-      hover = hit(e);
+      if (e.pointerType !== "touch") hover = hit(e);
       return;
     }
     if (drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    const elapsed = Math.max(8, e.timeStamp - lastMove);
+    lastMove = e.timeStamp;
     drag.moved = true;
     drag.x = e.clientX;
     drag.y = e.clientY;
     yaw += dx * 0.009;
     pitch -= dy * 0.009;
+    velocityX = Math.max(-5, Math.min(5, (dx * 9) / elapsed));
+    velocityY = Math.max(-5, Math.min(5, (-dy * 9) / elapsed));
     invalidate();
   }
   function scale(factor: number) {
-    zoom = Math.max(0.25, Math.min(10, zoom * factor));
+    targetZoom = Math.max(0.25, Math.min(10, targetZoom * factor));
     invalidate();
   }
   function reset() {
-    zoom = 1;
+    velocityX = velocityY = travel = phase = 0;
+    targetZoom = 1;
     yaw = -0.3;
     pitch = 0.16;
-    selected = "";
-    query = "";
+    selected = hover = query = "";
     invalidate();
   }
   function keys(e: KeyboardEvent) {
@@ -263,61 +322,102 @@
     bind:value={query}
   />
   <Menu label="explore entries" items={menuItems} />
-  <Button aria-label="zoom out" onclick={() => scale(0.8)}
-    ><Minus size={16} /></Button
-  >
-  <Button aria-label="zoom in" onclick={() => scale(1.25)}
-    ><Plus size={16} /></Button
-  >
   <Button aria-label="reset view" onclick={reset}
     ><RotateCcw size={16} /></Button
   >
 </div>
 {#if !choices.length}<small>no matching entries</small>{/if}
-<canvas
-  tabindex="0"
-  aria-label="3d thought web, use arrows to rotate"
-  bind:this={canvas}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
-  onpointerdown={(e) => {
-    if (e.button !== 0) return;
-    canvas.setPointerCapture(e.pointerId);
-    drag = {
-      id: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      moved: false,
-      node: hit(e),
-    };
-    hover = "";
-  }}
-  onpointermove={move}
-  onpointerleave={() => (hover = "")}
-  onpointercancel={() => (drag = undefined)}
-  onpointerup={(e) => {
-    if (drag?.id === e.pointerId) {
-      if (!drag.moved) choose(drag.node);
-      drag = undefined;
-    }
-  }}
-  onwheel={(e) => {
-    e.preventDefault();
-    scale(Math.exp(-e.deltaY * 0.001));
-  }}
-  onkeydown={keys}
-></canvas>
-<div class="row spread caption">
-  {#if active}<p>{active.day} · {describe(active)}</p>
-    <Button onclick={() => active && visit(active)}
-      >open <ArrowRight size={14} /></Button
+<div class={["stage", { focused: !!selected }]}>
+  <canvas
+    tabindex="0"
+    aria-label="3d thought web, use arrows to rotate"
+    bind:this={canvas}
+    bind:clientWidth={width}
+    bind:clientHeight={height}
+    onpointerdown={(e) => {
+      if (e.button !== 0) return;
+      velocityX = velocityY = 0;
+      lastMove = e.timeStamp;
+      canvas.setPointerCapture(e.pointerId);
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        moved: false,
+        node: hit(e),
+      };
+      hover = "";
+    }}
+    onpointermove={move}
+    onpointerleave={() => (hover = "")}
+    onpointercancel={() => (drag = undefined)}
+    onpointerup={(e) => {
+      if (drag?.id === e.pointerId) {
+        if (!drag.moved) choose(drag.node);
+        if (e.timeStamp - lastMove > 100) velocityX = velocityY = 0;
+        drag = undefined;
+        invalidate();
+      }
+    }}
+    onwheel={(e) => {
+      e.preventDefault();
+      scale(Math.exp(-e.deltaY * 0.001));
+    }}
+    onkeydown={keys}
+  ></canvas>
+  {#if hover}<div
+      class="hint"
+      style:left={tooltip.x + "px"}
+      style:top={tooltip.y + "px"}
     >
-  {:else}<p>
-      {items.length} entries · drag to rotate · select a point to revisit it
-    </p>{/if}
+      {describe(index.get(hover)!).slice(0, 70)}
+    </div>{/if}
 </div>
+{#if active}
+  <div class="caption">
+    <div class="row spread">
+      <small>{active.day} · {labels[active.kind]} {moods[active.mood]}</small>
+      <Button onclick={() => active && visit(active)}
+        >open <ArrowRight size={14} /></Button
+      >
+    </div>
+    {#if active.parent && index.get(active.parent)}<small
+        >{index.get(active.parent)?.text}</small
+      >{/if}
+    <div class="prose">{active.text}</div>
+    {#each items.filter((item) => item.parent === selected) as child}
+      <p class="prose">{child.day} · {describe(child)}</p>
+    {/each}
+  </div>
+{:else}<small
+    >{choices.length}
+    {choices.length === 1 ? "entry" : "entries"}{choices.length > 50
+      ? " · search to narrow the menu"
+      : ""}</small
+  >{/if}
 
 <style>
+  .stage {
+    position: relative;
+  }
+  .hint {
+    position: absolute;
+    width: min(210px, 100%);
+    padding: 0.4em 0.7em;
+    background: var(--vt-bg);
+    border: 1px solid var(--vt-line);
+    font-size: 0.8em;
+    pointer-events: none;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .caption {
+    border-top: 1px solid var(--vt-line);
+    padding-top: 0.6em;
+    overflow-wrap: anywhere;
+  }
+
   canvas {
     display: block;
     width: 100%;
@@ -325,6 +425,9 @@
     touch-action: none;
     cursor: grab;
     background: radial-gradient(ellipse, var(--vt-tint), transparent 72%);
+  }
+  .focused canvas {
+    height: clamp(180px, 35dvh, 520px);
   }
   canvas:active {
     cursor: grabbing;

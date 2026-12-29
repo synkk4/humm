@@ -52,8 +52,27 @@ export async function journal(entry?: Partial<Entry>) {
       .filter((e) => e.kind === "remove")
       .map((e) => e.parent),
   );
+  if (!native && entry && removed.size) {
+    for (const [id, item] of Object.entries(data)) {
+      if (
+        item.kind !== "remove" &&
+        (removed.has(id) || removed.has(item.parent))
+      ) {
+        item.text = "";
+        item.mood = 0;
+        item.kind = "deleted";
+      }
+    }
+    localStorage.setItem("humm.preview", JSON.stringify(data));
+  }
   return Object.entries(data)
-    .filter(([id, e]) => e.kind !== "remove" && !removed.has(id))
+    .filter(
+      ([id, e]) =>
+        e.kind !== "remove" &&
+        e.kind !== "deleted" &&
+        !removed.has(id) &&
+        !removed.has(e.parent),
+    )
     .map(([id, value]) => ({ ...value, id }))
     .sort(
       (a, b) =>
@@ -62,26 +81,26 @@ export async function journal(entry?: Partial<Entry>) {
         a.id.localeCompare(b.id),
     );
 }
+export const pitches: Record<string, number[]> = {
+  done: [520, 780, 1040],
+  task: [420, 630],
+  idea: [370, 554, 740],
+  note: [660, 880],
+  mood: [440, 660],
+  more: [554, 740],
+  open: [350],
+  face: [720],
+  nav: [400, 600],
+  point: [810, 1200],
+  tap: [630],
+  remove: [480, 320],
+  why: [392, 587, 784],
+};
 let audio: AudioContext;
 export function sound(kind: string) {
   try {
     audio ??= new AudioContext();
     void audio.resume();
-    const pitches: Record<string, number[]> = {
-      done: [520, 780, 1040],
-      task: [420, 630],
-      idea: [370, 554, 740],
-      note: [660, 880],
-      mood: [440, 660],
-      more: [554, 740],
-      open: [350],
-      face: [720],
-      nav: [400, 600],
-      point: [810, 1200],
-      tap: [630],
-      remove: [480, 320],
-      why: [392, 587, 784],
-    };
     for (const [i, hz] of (pitches[kind] || [570]).entries()) {
       const oscillator = audio.createOscillator(),
         gain = audio.createGain(),

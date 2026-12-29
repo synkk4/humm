@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { AsciiObject, followTrack } from "@violet/desktop";
+  import { AsciiObject, followTrack, tissue } from "@violet/desktop";
   import { prefersReducedMotion } from "svelte/motion";
   let {
     page,
+    artMode,
     motion,
     palette,
     activity,
     mood,
   }: {
     page: string;
+    artMode: string;
     motion: boolean;
     palette: string;
     activity: number;
@@ -65,27 +67,60 @@
       }))}
   >
     <div class="puff">
-      <AsciiObject
-        background
-        surface={cloud}
-        {activity}
-        speed={0}
-        pose={{ yaw: -0.22, pitch: 0, roll: 0 }}
-        motion={false}
-        {palette}
-      />
-      <div class="expression">
-        <span>{mood === 5 ? "^" : "●"}</span>{mood === 1
-          ? "︵"
-          : mood === 2
-            ? "﹏"
-            : "ᴗ"}<span>{mood === 5 ? "^" : "●"}</span>
-      </div>
+      {#if artMode === "tissue"}
+        <AsciiObject
+          background
+          surface={tissue}
+          speed={0.075}
+          wind={1.05}
+          {activity}
+          {motion}
+          {palette}
+        />
+      {:else}
+        <div class="billow">
+          <AsciiObject
+            background
+            surface={cloud}
+            {activity}
+            speed={0}
+            pose={{ yaw: -0.22, pitch: 0, roll: 0 }}
+            motion={false}
+            {palette}
+          />
+        </div>
+        <div class="expression">
+          <span>{mood === 5 ? "^" : "●"}</span>{mood === 1
+            ? "︵"
+            : mood === 2
+              ? "﹏"
+              : "ᴗ"}<span>{mood === 5 ? "^" : "●"}</span>
+        </div>
+      {/if}
     </div>
   </div>
 </div>
 
 <style>
+  .billow {
+    display: block;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global([data-motion="true"]) .billow {
+      animation: wave 9s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes wave {
+    0% {
+      transform: perspective(780px) rotateY(-13deg) skewX(3deg) scaleY(0.94);
+    }
+    50% {
+      transform: perspective(780px) rotateY(4deg) skewX(-2deg) scaleY(1.06);
+    }
+    100% {
+      transform: perspective(780px) rotateY(13deg) skewX(2deg) scaleY(0.96);
+    }
+  }
   .sky,
   .track {
     position: fixed;
