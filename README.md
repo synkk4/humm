@@ -27,7 +27,7 @@ Build with `npm run tauri build -- --no-bundle` and run `src-tauri/target/releas
 
 ## Daily use
 
-Set your name and feedback preferences in settings. Add a small step in the morning. Mark it done or use the arrow to carry it into tomorrow. Earlier unfinished tasks also appear under **another chance**. Pick a face for your day and a smaller face for an individual journal entry. Tap **prompt** to cycle through gratitude, imagination and practical next steps. The year view opens any date. Add to an idea over time, then use the web to revisit it. Drag a point or the background, zoom with the wheel or buttons, and select an entry for its date.
+Set your name and feedback preferences in settings. Add a small step in the morning. Mark it done or use the arrow to carry it into tomorrow. Earlier unfinished tasks also appear under **another chance**. Pick a face for your day and a smaller face for an individual journal entry. Tap **prompt** to cycle through gratitude, imagination and practical next steps. The year view opens any date. Add to an idea over time, then use the web to revisit it. Drag to orbit around the center, zoom with the wheel or buttons, and select an entry for its date.
 
 Use Tab or arrows to move, Enter to activate, Ctrl/Command + 1–5 for views, Ctrl/Command + Enter to save a note and Escape to go back. Motion follows both the system and Violet settings.
 

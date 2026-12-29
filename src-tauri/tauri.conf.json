@@ -1,7 +1,7 @@
 {
   "productName": "humm",
   "identifier": "com.synkk4.humm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -24,6 +24,6 @@
   },
   "bundle": {
     "icon": ["icons/icon.png"],
-    "iOS": { "minimumSystemVersion": "16.0", "bundleVersion": "1" }
+    "iOS": { "minimumSystemVersion": "16.0", "bundleVersion": "2" }
   }
 }

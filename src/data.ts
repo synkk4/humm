@@ -47,7 +47,13 @@ export async function journal(entry?: Partial<Entry>) {
       localStorage.setItem("humm.preview", JSON.stringify(data));
     }
   }
+  const removed = new Set(
+    Object.values(data)
+      .filter((e) => e.kind === "remove")
+      .map((e) => e.parent),
+  );
   return Object.entries(data)
+    .filter(([id, e]) => e.kind !== "remove" && !removed.has(id))
     .map(([id, value]) => ({ ...value, id }))
     .sort(
       (a, b) =>
@@ -69,6 +75,12 @@ export function sound(kind: string) {
       mood: [440, 660],
       more: [554, 740],
       open: [350],
+      face: [720],
+      nav: [400, 600],
+      point: [810, 1200],
+      tap: [630],
+      remove: [480, 320],
+      why: [392, 587, 784],
     };
     for (const [i, hz] of (pitches[kind] || [570]).entries()) {
       const oscillator = audio.createOscillator(),
@@ -76,7 +88,10 @@ export function sound(kind: string) {
         t = audio.currentTime + i * 0.078;
       oscillator.frequency.value = hz;
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.045, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(
+        ["face", "nav", "tap", "point"].includes(kind) ? 0.012 : 0.04,
+        t + 0.012,
+      );
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
       oscillator.connect(gain).connect(audio.destination);
       oscillator.start(t);

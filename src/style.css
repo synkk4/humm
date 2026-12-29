@@ -363,3 +363,91 @@ output {
     transition: none !important;
   }
 }
+.vt-head,
+.workspace {
+  position: relative;
+  z-index: 1;
+}
+.vt-head {
+  z-index: 2;
+}
+.vt-shell {
+  isolation: isolate;
+}
+.context-trigger {
+  display: contents;
+}
+.context-trigger > button,
+.context-trigger > span > button {
+  display: none;
+}
+.hero {
+  background: linear-gradient(
+    95deg,
+    var(--vt-panel),
+    color-mix(in srgb, var(--vt-panel) 72%, transparent) 48%,
+    transparent 75%
+  );
+  border: none;
+  overflow: visible;
+}
+.intro {
+  padding: 1.2em 1.4em;
+}
+.vt-panel {
+  background: color-mix(in srgb, var(--vt-panel) 94%, transparent);
+}
+.vt-btn {
+  flex-shrink: 0;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.row > .vt-input {
+  flex: 1;
+  min-width: 0;
+}
+article {
+  white-space: normal;
+}
+.prose {
+  white-space: pre-wrap;
+  margin-top: 0.3em;
+}
+.vt-main h1:focus {
+  outline: none;
+}
+.vt-main > .workspace > h1 {
+  margin: 0.5em 0 1.35em;
+}
+output:not(:empty) {
+  position: fixed;
+  bottom: calc(
+    1.25rem + var(--vt-nav-height, 0px) + var(--vt-safe-bottom, 0px)
+  );
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.6em 1.15em;
+  background: var(--vt-panel);
+  border: 1px solid var(--vt-line);
+  z-index: 3;
+  pointer-events: none;
+}
+.vt-menu {
+  max-height: min(60dvh, 440px);
+  overflow-y: auto;
+}
+@media (max-width: 650px) {
+  .intro {
+    padding: 0.65em;
+  }
+  .intro h1,
+  .intro p {
+    max-width: 65%;
+  }
+  .intro .date {
+    width: max-content;
+  }
+  .hero {
+    margin-bottom: 1.35em;
+  }
+}

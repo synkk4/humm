@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import {
     AppShell,
+    Menu,
     Button,
     Panel,
     Settings,
@@ -37,7 +38,8 @@
     type Entry,
   } from "./data";
   import Graph from "./Graph.svelte";
-  import Sky from "./Sky.svelte";
+  import Buddy from "./Buddy.svelte";
+  import Ideas from "./Ideas.svelte";
   const tabs = [
     { id: "today", icon: BookOpen },
     { id: "year", icon: CalendarDays },
@@ -78,9 +80,7 @@
   let task = $state(""),
     feeling = $state(0),
     prompt = $state(0),
-    idea = $state(""),
-    thread = $state(""),
-    more = $state("");
+    thread = $state("");
   let host = $state(""),
     key = $state(""),
     enabled = $state(false),
@@ -123,12 +123,28 @@
     ),
   );
   const recorded = $derived(new Set(entries.map((e) => e.day)));
-  const web = $derived(
-    entries.filter((e) =>
-      ["mood", "note", "why", "idea", "more"].includes(e.kind),
-    ),
-  );
-  const ideas = $derived(entries.filter((e) => e.kind === "idea"));
+  function play(kind: string) {
+    if (sounds) sound(kind);
+  }
+  function browse(e: Entry) {
+    if (e.kind === "idea" || e.kind === "more") {
+      go("ideas");
+      thread = e.kind === "idea" ? e.id : e.parent;
+    } else go("today", e.day);
+  }
+  function feedbackClick(e: MouseEvent) {
+    const button = (e.target as Element).closest("button,summary");
+    if (!button) return;
+    if (button.closest(".faces")) play("face");
+    else if (button.closest("nav")) play("nav");
+    else if (button.closest(".vt-menu")) play("point");
+    else play("tap");
+  }
+  $effect(() => {
+    if (!status) return;
+    const timer = setTimeout(() => (status = ""), 2200);
+    return () => clearTimeout(timer);
+  });
   const week = $derived(
     Array.from({ length: 7 }, (_, i) => date(i - 6, parse(day))),
   );
@@ -241,10 +257,12 @@
         kind === "done"
           ? "one step further. nicely done" + (name ? ", " + name : "") + "!"
           : kind === "mood"
-            ? quotes[value]
+            ? ""
             : kind === "open"
               ? "take your time."
-              : "saved";
+              : kind === "remove"
+                ? "mood removed"
+                : "saved";
       return true;
     } catch (e) {
       error = "couldn’t save · " + e;
@@ -285,6 +303,7 @@
     );
   }
   function keyboard(e: KeyboardEvent) {
+    if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (e.key === "Escape") {
       if (thread) {
         thread = "";
@@ -310,6 +329,7 @@
 </script>
 
 <svelte:window
+  onclick={feedbackClick}
   onkeydown={keyboard}
   onpopstate={(e) => go(e.state?.page || "today", e.state?.day || today, false)}
   onfocus={() => {
@@ -375,322 +395,336 @@
       >{#snippet icon(tab)}<tab.icon size={21} />{/snippet}</MobileNav
     >
   {/snippet}
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if page === "today"}
-    <section class="hero">
-      {#if prefs.values.art}<Sky />{/if}
-      <div class="intro">
-        <div class="row date">
-          <Button
-            aria-label="previous day"
-            variant="quiet"
-            onclick={() => go("today", date(-1, parse(day)))}
-            ><ChevronLeft size={16} /></Button
-          >
-          {parse(day)
-            .toLocaleDateString("en-US", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-            })
-            .toLowerCase()}
-          <Button
-            aria-label="next day"
-            variant="quiet"
-            onclick={() => go("today", date(1, parse(day)))}
-            ><ChevronRight size={16} /></Button
+  {#if prefs.values.art}<Buddy
+      {page}
+      motion={prefs.values.motion}
+      palette={prefs.values.palette}
+      activity={entries.length}
+      {mood}
+    />{/if}
+  <div class="context-trigger">
+    <Menu
+      label="humm"
+      context=".vt-shell"
+      items={[
+        ...tabs.map((tab) => ({ label: tab.id, run: () => go(tab.id) })),
+        {
+          label: sounds ? "mute sounds" : "enable sounds",
+          run: () => (sounds = !sounds),
+        },
+      ]}
+    />
+  </div>
+  <div class="workspace">
+    {#if error}<p role="alert">{error}</p>{/if}
+    {#if page === "today"}
+      <section class="hero">
+        <div class="intro">
+          <div class="row date">
+            <Button
+              aria-label="previous day"
+              variant="quiet"
+              onclick={() => go("today", date(-1, parse(day)))}
+              ><ChevronLeft size={16} /></Button
+            >
+            {parse(day)
+              .toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+              })
+              .toLowerCase()}
+            <Button
+              aria-label="next day"
+              variant="quiet"
+              onclick={() => go("today", date(1, parse(day)))}
+              ><ChevronRight size={16} /></Button
+            >
+          </div>
+          <h1 tabindex="-1">
+            {day === today
+              ? "good " + period
+              : day < today
+                ? "looking back"
+                : "looking ahead"}{name.trim() ? ", " + name.trim() : ""}.
+          </h1>
+          {#if day !== today}<Button onclick={() => go("today")}
+              >back to today</Button
+            >{:else}<p>{quotes[mood]}</p>{/if}
+        </div>
+      </section>
+      <div class="layout">
+        <div class="vt-stack">
+          <Panel title="how are you feeling?">
+            {@render faces(mood, (i) =>
+              i === mood
+                ? add("remove", "", 0, checkins[0].id)
+                : add("mood", "", i),
+            )}
+            {#if checkins.length}<details>
+                <summary>mood changes · {checkins.length}</summary>
+                {#each checkins as entry}
+                  <div class="row spread">
+                    <span style:color={colors[entry.mood]}
+                      >{moods[entry.mood]}</span
+                    >
+                    <Button
+                      variant="quiet"
+                      aria-label={"remove " + moods[entry.mood]}
+                      onclick={() => add("remove", "", 0, entry.id)}
+                      >remove</Button
+                    >
+                  </div>
+                {/each}
+              </details>{/if}
+            {#if mood}<Button
+                variant="quiet"
+                onclick={() => {
+                  prompt = 5;
+                  feeling = mood;
+                  editor?.focus();
+                }}>what’s behind it? <ArrowRight size={14} /></Button
+              >{/if}
+          </Panel>
+          <Panel title="journal">
+            {#snippet tools()}<Button
+                variant="quiet"
+                onclick={() => {
+                  prompt = (prompt + 1) % prompts.length;
+                  editor?.focus();
+                }}><Feather size={14} />prompt</Button
+              >{/snippet}
+            {#if prompt}<p>
+                {prompts[prompt] || "what’s behind this feeling?"}
+              </p>{/if}
+            <textarea
+              bind:this={editor}
+              class="vt-input"
+              aria-label="journal entry"
+              placeholder={prompt ? "" : prompts[0]}
+              bind:value={drafts[day]}
+            ></textarea>
+            <div class="row spread">
+              {@render faces(
+                feeling,
+                (i) => (feeling = i === feeling ? 0 : i),
+                true,
+              )}
+              <Button
+                variant="primary"
+                disabled={!drafts[day]?.trim() || busy}
+                onclick={saveNote}>save <ArrowUp size={16} /></Button
+              >
+            </div>
+            {#each notes as note}
+              <article>
+                <div class="row spread">
+                  <small
+                    style:color={note.mood
+                      ? colors[note.mood]
+                      : "var(--vt-accent)"}
+                    >{[
+                      note.kind === "more"
+                        ? "idea update"
+                        : note.kind === "why"
+                          ? "reflection"
+                          : note.kind,
+                      moods[note.mood],
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}</small
+                  >
+                  {#if note.kind === "idea" || note.kind === "more"}<Button
+                      variant="quiet"
+                      onclick={() => browse(note)}
+                      >open idea <ArrowRight size={14} /></Button
+                    >{/if}
+                </div>
+                <div class="prose">{note.text}</div>
+              </article>
+            {/each}
+          </Panel>
+        </div>
+        <div class="vt-stack">
+          <Panel title="small steps">
+            {#snippet tools()}{complete} / {tasks.length} done{/snippet}
+            <progress max={tasks.length || 1} value={complete}></progress>
+            {#if !tasks.length}<p>what’s one thing you’d like to do?</p>{/if}
+            {#each tasks as item}
+              <div class="row">
+                <button
+                  class={["task", { finished: done(item) }]}
+                  onclick={() =>
+                    add(done(item) ? "open" : "done", "", 0, item.id)}
+                  ><span
+                    >{#if done(item)}<Check size={16} />{/if}</span
+                  >{item.text}</button
+                >
+                {#if !done(item) && !carried.has(item.id)}<Button
+                    variant="quiet"
+                    aria-label="move to tomorrow"
+                    title="try tomorrow"
+                    onclick={() =>
+                      add("task", item.text, 0, item.id, date(1, parse(day)))}
+                    ><ArrowRight size={16} /></Button
+                  >{:else if carried.has(item.id)}<small>carried</small>{/if}
+              </div>
+            {/each}
+            <form
+              class="row"
+              onsubmit={async (e) => {
+                e.preventDefault();
+                if (task.trim() && (await add("task", task))) task = "";
+              }}
+            >
+              <input
+                class="vt-input"
+                aria-label="new task"
+                placeholder="add a small step"
+                bind:value={task}
+              /><Button type="submit" aria-label="add task"
+                ><Plus size={18} /></Button
+              >
+            </form>
+            {#if tasks.length && complete === tasks.length}<p>
+                you did it{name ? ", " + name : ""}! take a moment to enjoy
+                that.
+              </p>{/if}
+            {#if day === today && previous.length}
+              <details>
+                <summary>another chance · {previous.length}</summary>
+                <p>it’s okay to need more time. pick just one for today.</p>
+                {#each previous as item}<Button
+                    onclick={() => add("task", item.text, 0, item.id)}
+                    >+ {item.text}</Button
+                  >{/each}
+              </details>
+            {/if}
+          </Panel>
+          <Panel title="last seven days">
+            {#snippet tools()}<Button variant="quiet" onclick={() => go("year")}
+                >year <ArrowRight size={14} /></Button
+              >{/snippet}
+            <div class="row week">
+              {#each week as d}<button
+                  class={{ current: d === day }}
+                  onclick={() => go("today", d)}
+                  aria-label={d +
+                    " " +
+                    (moods[historyMoods.get(d) || 0] || "no mood")}
+                  ><i style:background={colors[historyMoods.get(d) || 0]}
+                  ></i>{parse(d)
+                    .toLocaleDateString("en", { weekday: "short" })
+                    .toLowerCase()}</button
+                >{/each}
+            </div>
+          </Panel>
+        </div>
+      </div>
+    {:else}
+      <h1 tabindex="-1">{page === "web" ? "thought web" : page}</h1>
+      {#if page === "year"}
+        <div class="row spread">
+          <Button aria-label="previous year" onclick={() => year--}>←</Button
+          >{year} · {[...historyMoods.keys()].filter((d) =>
+            d.startsWith(year + "-"),
+          ).length} days checked in<Button
+            aria-label="next year"
+            onclick={() => year++}>→</Button
           >
         </div>
-        <h1 tabindex="-1">
-          {day === today
-            ? "good " + period
-            : day < today
-              ? "looking back"
-              : "looking ahead"}{name.trim() ? ", " + name.trim() : ""}.
-        </h1>
-        {#if day !== today}<Button onclick={() => go("today")}
-            >back to today</Button
-          >{:else}<p>{quotes[mood]}</p>{/if}
-      </div>
-    </section>
-    <div class="layout">
-      <div class="vt-stack">
-        <Panel title="how are you feeling?">
-          {@render faces(mood, (i) => add("mood", "", i))}
-          {#if mood}<Button
-              variant="quiet"
-              onclick={() => {
-                prompt = 5;
-                feeling = mood;
-                editor?.focus();
-              }}>what’s behind it? <ArrowRight size={14} /></Button
-            >{/if}
-        </Panel>
-        <Panel title="journal">
-          {#snippet tools()}<Button
-              variant="quiet"
-              onclick={() => {
-                prompt = (prompt + 1) % prompts.length;
-                editor?.focus();
-              }}><Feather size={14} />prompt</Button
-            >{/snippet}
-          {#if prompt}<p>
-              {prompts[prompt] || "what’s behind this feeling?"}
-            </p>{/if}
-          <textarea
-            bind:this={editor}
-            class="vt-input"
-            aria-label="journal entry"
-            placeholder={prompts[prompt] || "i feel this way because…"}
-            bind:value={drafts[day]}
-          ></textarea>
-          <div class="row spread">
-            {@render faces(
-              feeling,
-              (i) => (feeling = i === feeling ? 0 : i),
-              true,
-            )}
-            <Button
-              variant="primary"
-              disabled={!drafts[day]?.trim() || busy}
-              onclick={saveNote}>save <ArrowUp size={16} /></Button
+        <div class="months">
+          {#each Array(12) as _, m}
+            <Panel
+              title={new Date(year, m, 1)
+                .toLocaleDateString("en", { month: "long" })
+                .toLowerCase()}
             >
-          </div>
-          {#each notes as note}<article>
-              <small style:color={colors[note.mood] || "inherit"}
-                >{moods[note.mood]}
-                {note.kind === "more" ? "idea update" : note.kind}</small
-              >
-              <div>{note.text}</div>
-            </article>{/each}
-          {#if checkins.length > 1}<details>
-              <summary>mood changes</summary>{checkins
-                .slice()
-                .reverse()
-                .map((e) => moods[e.mood])
-                .join(" → ")}
-            </details>{/if}
-        </Panel>
-      </div>
-      <div class="vt-stack">
-        <Panel title="small steps">
-          {#snippet tools()}{complete} / {tasks.length} done{/snippet}
-          <progress max={tasks.length || 1} value={complete}></progress>
-          {#if !tasks.length}<p>what’s one thing you’d like to do?</p>{/if}
-          {#each tasks as item}
-            <div class="row">
-              <button
-                class={["task", { finished: done(item) }]}
-                onclick={() =>
-                  add(done(item) ? "open" : "done", "", 0, item.id)}
-                ><span
-                  >{#if done(item)}<Check size={16} />{/if}</span
-                >{item.text}</button
-              >
-              {#if !done(item) && !carried.has(item.id)}<Button
-                  variant="quiet"
-                  aria-label="move to tomorrow"
-                  title="try tomorrow"
-                  onclick={() =>
-                    add("task", item.text, 0, item.id, date(1, parse(day)))}
-                  ><ArrowRight size={16} /></Button
-                >{:else if carried.has(item.id)}<small>carried</small>{/if}
-            </div>
+              <div class="month">
+                {#each "mtwtfss" as letter}<small>{letter}</small>{/each}
+                {#each monthDays(m) as { d, level }, i}
+                  <button
+                    style:grid-column={i === 0
+                      ? parse(d).getDay() || 7
+                      : undefined}
+                    style:background={colors[level]}
+                    class={{ filled: level > 0, current: d === today }}
+                    title={d + " " + moods[level]}
+                    onclick={() => go("today", d)}
+                    >{i + 1}{recorded.has(d) && !level ? "·" : ""}</button
+                  >
+                {/each}
+              </div></Panel
+            >
           {/each}
-          <form
-            class="row"
-            onsubmit={async (e) => {
-              e.preventDefault();
-              if (task.trim() && (await add("task", task))) task = "";
-            }}
-          >
-            <input
-              class="vt-input"
-              aria-label="new task"
-              placeholder="add a small step"
-              bind:value={task}
-            /><Button type="submit" aria-label="add task"
-              ><Plus size={18} /></Button
-            >
-          </form>
-          {#if tasks.length && complete === tasks.length}<p>
-              you did it{name ? ", " + name : ""}! take a moment to enjoy that.
-            </p>{/if}
-          {#if day === today && previous.length}
-            <details>
-              <summary>another chance · {previous.length}</summary>
-              <p>it’s okay to need more time. pick just one for today.</p>
-              {#each previous as item}<Button
-                  onclick={() => add("task", item.text, 0, item.id)}
-                  >+ {item.text}</Button
-                >{/each}
-            </details>
-          {/if}
-        </Panel>
-        <Panel title="last seven days">
-          {#snippet tools()}<Button variant="quiet" onclick={() => go("year")}
-              >year <ArrowRight size={14} /></Button
-            >{/snippet}
-          <div class="row week">
-            {#each week as d}<button
-                class={{ current: d === day }}
-                onclick={() => go("today", d)}
-                aria-label={d +
-                  " " +
-                  (moods[historyMoods.get(d) || 0] || "no mood")}
-                ><i style:background={colors[historyMoods.get(d) || 0]}
-                ></i>{parse(d)
-                  .toLocaleDateString("en", { weekday: "short" })
-                  .toLowerCase()}</button
-              >{/each}
-          </div>
-        </Panel>
-      </div>
-    </div>
-  {:else}
-    <h1 tabindex="-1">{page === "web" ? "thought web" : page}</h1>
-    {#if page === "year"}
-      <div class="row spread">
-        <Button aria-label="previous year" onclick={() => year--}>←</Button
-        >{year} · {[...historyMoods.keys()].filter((d) =>
-          d.startsWith(year + "-"),
-        ).length} days checked in<Button
-          aria-label="next year"
-          onclick={() => year++}>→</Button
-        >
-      </div>
-      <div class="months">
-        {#each Array(12) as _, m}
-          <Panel
-            title={new Date(year, m, 1)
-              .toLocaleDateString("en", { month: "long" })
-              .toLowerCase()}
-          >
-            <div class="month">
-              {#each "mtwtfss" as letter}<small>{letter}</small>{/each}
-              {#each monthDays(m) as { d, level }, i}
-                <button
-                  style:grid-column={i === 0
-                    ? parse(d).getDay() || 7
-                    : undefined}
-                  style:background={colors[level]}
-                  class={{ filled: level > 0, current: d === today }}
-                  title={d + " " + moods[level]}
-                  onclick={() => go("today", d)}
-                  >{i + 1}{recorded.has(d) && !level ? "·" : ""}</button
-                >
-              {/each}
-            </div></Panel
-          >
-        {/each}
-      </div>
-    {:else if page === "ideas"}
-      <Panel title="grow an idea">
-        <form
-          class="row"
-          onsubmit={async (e) => {
-            e.preventDefault();
-            if (idea.trim() && (await add("idea", idea))) idea = "";
-          }}
-        >
-          <input
-            class="vt-input"
-            aria-label="new idea"
-            placeholder="something you’d like to explore"
-            bind:value={idea}
-          /><Button type="submit">start</Button>
-        </form>
-        {#if !ideas.length}<p>
-            start with a spark. come back to it whenever you like.
-          </p>{/if}
-        {#each ideas as item}<article>
-            <Button
-              onclick={() => {
-                thread = thread === item.id ? "" : item.id;
-                more = "";
-              }}>{item.text}</Button
-            >
-            {#if thread === item.id}<small>{item.day}</small>
-              {#each entries
-                .filter((e) => e.parent === item.id)
-                .reverse() as part}<p>{part.day} · {part.text}</p>{/each}
-              <form
-                class="row"
-                onsubmit={async (e) => {
-                  e.preventDefault();
-                  if (more.trim() && (await add("more", more, 0, item.id)))
-                    more = "";
-                }}
-              >
-                <input
-                  class="vt-input"
-                  bind:value={more}
-                  placeholder="what’s changed?"
-                /><Button type="submit">add</Button>
-              </form>{/if}
-          </article>{/each}
-      </Panel>
-    {:else if page === "web"}
-      <Panel title="all time"
-        >{#if web.length}<Graph
-            items={web}
-            visit={(d) => go("today", d)}
-          />{:else}<p>
-            check in, write a thought or start an idea to see your first
-            connections.
-          </p>
-          <Button onclick={() => go("today")}>check in</Button>{/if}</Panel
-      >
-    {:else}
-      <div class="vt-grid">
-        <Panel title="personal">
-          <label
-            >your name<input
-              class="vt-input"
-              bind:value={name}
-              placeholder="what should i call you?"
-            /></label
-          >
-          <label><input type="checkbox" bind:checked={sounds} /> sounds</label>
-          <label><input type="checkbox" bind:checked={haptics} /> haptics</label
-          >
-          <Settings store={prefs} />
-        </Panel>
-        <Panel title="home sync">
-          {#if native}
-            <p>
-              {desktop
-                ? "enable sync and enter these details on your phone. keep your key private."
-                : "enter the address and key shown on your computer."}
+        </div>
+      {:else if page === "ideas"}
+        <Ideas items={entries} bind:thread {add} />
+      {:else if page === "web"}
+        <Panel title="all time"
+          >{#if entries.length}<Graph
+              items={entries}
+              {play}
+              visit={browse}
+            />{:else}<p>
+              check in, write a thought or start an idea to see your first
+              connections.
             </p>
+            <Button onclick={() => go("today")}>check in</Button>{/if}</Panel
+        >
+      {:else}
+        <div class="vt-grid">
+          <Panel title="personal">
             <label
-              >computer address<input
+              >your name<input
                 class="vt-input"
-                bind:value={host}
-                readonly={desktop || enabled}
+                bind:value={name}
+                placeholder="what should i call you?"
               /></label
             >
+            <label><input type="checkbox" bind:checked={sounds} /> sounds</label
+            >
             <label
-              >pairing key<input
-                class="vt-input"
-                bind:value={key}
-                readonly={desktop || enabled}
-                onfocus={(e) => e.currentTarget.select()}
-              /></label
+              ><input type="checkbox" bind:checked={haptics} /> haptics</label
             >
-            <Button onclick={() => configure(true)}
-              >{enabled ? "disable" : "enable"} sync</Button
-            >
-            {#if enabled && !desktop}<Button onclick={sync}>sync now</Button
-              >{/if}
-            <p>{syncStatus}</p>
-          {:else}<p>
-              open the native app to connect your devices. this preview saves in
-              this browser.
-            </p>{/if}
-        </Panel>
-      </div>
+            <Settings store={prefs} />
+          </Panel>
+          <Panel title="home sync">
+            {#if native}
+              <p>
+                {desktop
+                  ? "enable sync and enter these details on your phone. keep your key private."
+                  : "enter the address and key shown on your computer."}
+              </p>
+              <label
+                >computer address<input
+                  class="vt-input"
+                  bind:value={host}
+                  readonly={desktop || enabled}
+                /></label
+              >
+              <label
+                >pairing key<input
+                  class="vt-input"
+                  bind:value={key}
+                  readonly={desktop || enabled}
+                  onfocus={(e) => e.currentTarget.select()}
+                /></label
+              >
+              <Button onclick={() => configure(true)}
+                >{enabled ? "disable" : "enable"} sync</Button
+              >
+              {#if enabled && !desktop}<Button onclick={sync}>sync now</Button
+                >{/if}
+              <p>{syncStatus}</p>
+            {:else}<p>
+                open the native app to connect your devices. this preview saves
+                in this browser.
+              </p>{/if}
+          </Panel>
+        </div>
+      {/if}
     {/if}
-  {/if}
+  </div>
   <output aria-live="polite">{status}</output>
 </AppShell>

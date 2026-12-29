@@ -7,7 +7,7 @@ on:
       runner:
         description: Xcode build host
         type: choice
-        default: macos-latest
+        default: macos-15-intel
         options: [macos-latest, macos-15-intel]
 permissions:
   contents: write
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -28,23 +28,39 @@ jobs:
           npm ci
           npm run check
           npm run build
-          command -v xcodegen || brew install xcodegen
+      - name: prepare iOS toolchain
+        run: |
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/gen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/gen.zip' | shasum -a 256 -c -
+          unzip -q /tmp/gen.zip -d /tmp
           rustup update stable
           rustup target add aarch64-apple-ios
-          npx tauri ios init --ci
           npm run tauri icon -- src-tauri/icons/icon.png --output /tmp/humm-icons
+      - uses: actions/cache/restore@v4
+        id: rust
+        with:
+          path: src-tauri/target
+          key: ios-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: ios-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - name: compile Rust for iPhone
+        run: |
           cargo rustc --lib --crate-type staticlib --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol --target aarch64-apple-ios --release
-          python3 -m venv /tmp/env
-          /tmp/env/bin/pip install pyyaml
-          /tmp/env/bin/python ios/project.py
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: src-tauri/target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
+      - name: generate app and widget targets
+        run: |
+          python3 ios/project.py
+          /tmp/xcodegen/bin/xcodegen generate --spec src-tauri/gen/apple/project.json
       - working-directory: src-tauri/gen/apple
         run: |
-          xcodegen generate
-          xcodebuild -project humm.xcodeproj -scheme humm_iOS -configuration release -sdk iphoneos -destination 'generic/platform=iOS' CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/products" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project humm.xcodeproj -scheme humm_iOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/products" CODE_SIGNING_ALLOWED=NO build
           mkdir Payload
           cp -R "$RUNNER_TEMP/products/humm.app" Payload/
           codesign -f -s - --entitlements Widgets.entitlements Payload/humm.app/PlugIns/HummWidgets.appex
-          codesign -f -s - --entitlements humm_iOS/humm_iOS.entitlements Payload/humm.app
+          codesign -f -s - --entitlements humm.entitlements Payload/humm.app
           zip -qry "$GITHUB_WORKSPACE/humm.ipa" Payload
       - name: publish and verify
         run: |
