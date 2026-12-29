@@ -1,0 +1,48 @@
+# humm
+
+A quiet journal for moods, small steps and growing ideas. Linux and iOS share a Rust data store, Tauri 2 and a Svelte 5 interface built with Violet.
+
+## SideStore
+
+Copy [the public source URL](https://raw.githubusercontent.com/synkk4/humm/main/source.json).
+
+```
+https://raw.githubusercontent.com/synkk4/humm/main/source.json
+```
+
+In SideStore open **Browse → Sources → +**, paste the URL and tap **Add Source**. Find **humm** and install it with its widget extension. Each published release appears as an update under **My Apps**. Tap **Update** and SideStore handles signing on your device. The release workflow uses GitHub's repository token. It needs no Apple Account password or SideStore credentials.
+
+After opening humm, long-press your home screen and add either **today** or **mood week** from the widget gallery. Widgets use an app group to share mood and task counts. Keep the extension when signing and allow the shared app group. The widgets show a fresh snapshot when you open humm or save changes.
+
+## Start on Linux
+
+Install Node 22.12+ or 24, stable Rust and [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/). The Violet package is vendored.
+
+```sh
+npm ci
+npm run tauri dev
+```
+
+Build with `npm run tauri build -- --no-bundle` and run `src-tauri/target/release/humm`. Browser preview uses a separate local store. Run `npm run check`, `npm run build` and `cargo test --manifest-path src-tauri/Cargo.toml` to check changes.
+
+## Daily use
+
+Set your name and feedback preferences in settings. Add a small step in the morning. Mark it done or use the arrow to carry it into tomorrow. Earlier unfinished tasks also appear under **another chance**. Pick a face for your day and a smaller face for an individual journal entry. Tap **prompt** to cycle through gratitude, imagination and practical next steps. The year view opens any date. Add to an idea over time, then use the web to revisit it. Drag a point or the background, zoom with the wheel or buttons, and select an entry for its date.
+
+Use Tab or arrows to move, Enter to activate, Ctrl/Command + 1–5 for views, Ctrl/Command + Enter to save a note and Escape to go back. Motion follows both the system and Violet settings.
+
+## Pair on a local network
+
+1. Open **settings → home sync** on Linux and enable sync. Keep humm running. Allow inbound TCP 48627 on the private network.
+2. On the phone enter the computer's private IPv4 address and pairing key, enable sync and allow local network access. Keep the key private. Anyone with it and network access can read and add entries.
+3. Keep both apps open for one sync cycle (15 seconds) or tap **sync now**. If the address changes, disable sync on the phone, edit the address and enable it again.
+
+Each device saves independently. When disconnected, keep journaling normally. A shared reachable network is required for exchange. A local hotspot or wired LAN works without internet. A foreground phone retries automatically. Private network isolation can prevent devices reaching each other.
+
+Rust exchanges authenticated, encrypted snapshots up to 128 MiB. Every saved action has a unique ID. Both sides keep the union, including earlier moods and task toggles. The most recent logical revision controls the display, with Linux taking priority on ties. Local preferences and unsent drafts stay on each device. The desktop file is plain JSON in the app data directory (normally `~/.local/share/com.synkk4.humm/journal.json`). Protect backups as you would your journal. The file includes the pairing key.
+
+## Releases
+
+Keep `com.synkk4.humm`, `com.synkk4.humm.widgets` and `group.com.synkk4.humm` stable. Increase the version and iOS bundleVersion in `src-tauri/tauri.conf.json` for each new IPA and keep package versions aligned. Push a matching v-prefixed tag or run **release** on main. Use a fresh version for changed binaries.
+
+The macOS job builds an ad-hoc signed package for SideStore, publishes the IPA on GitHub Releases, retrieves it over public HTTPS, checks the packaged app and extension plists and updates the [source](source.json) on main. Reruns reuse the published file and merge by packaged version and build. The feed uses the release publication date and downloaded byte count. The first successful release populates the versions list.

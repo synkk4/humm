@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-latest
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -22,11 +22,12 @@ jobs:
           npm ci
           npm run check
           npm run build
-          brew install xcodegen
+          command -v xcodegen || brew install xcodegen
+          rustup update stable
           rustup target add aarch64-apple-ios
-          npm run tauri ios init -- --ci
+          npx tauri ios init --ci
           npm run tauri icon -- src-tauri/icons/icon.png --output /tmp/humm-icons
-          cargo build --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol --target aarch64-apple-ios --release
+          cargo rustc --lib --crate-type staticlib --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol --target aarch64-apple-ios --release
           python3 -m venv /tmp/env
           /tmp/env/bin/pip install pyyaml
           /tmp/env/bin/python ios/project.py

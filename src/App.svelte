@@ -132,8 +132,10 @@
   const week = $derived(
     Array.from({ length: 7 }, (_, i) => date(i - 6, parse(day))),
   );
-  const hour = new Date().getHours();
-  const period = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+  let hour = $state(new Date().getHours());
+  const period = $derived(
+    hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening",
+  );
   $effect(() => {
     localStorage.setItem("name", name);
     localStorage.setItem("sound", sounds ? "on" : "off");
@@ -202,6 +204,7 @@
     if (native) configure();
     const poll = setInterval(() => {
       if (document.hidden) return;
+      hour = new Date().getHours();
       if (today !== date()) {
         if (day === today) day = date();
         today = date();
@@ -233,6 +236,7 @@
         parent,
       });
       widget(true);
+      void sync();
       status =
         kind === "done"
           ? "one step further. nicely done" + (name ? ", " + name : "") + "!"

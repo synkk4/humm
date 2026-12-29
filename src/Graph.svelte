@@ -10,6 +10,16 @@
     hover = $state("");
   let drag: { id: string; x: number; y: number; moved: boolean } | undefined;
   let moved = $state<Record<string, { x: number; y: number }>>({});
+  let width = $state(500),
+    height = $state(500);
+  const fit = $derived(
+    Math.min(
+      1,
+      width / (380 + 26 * Math.sqrt(items.length)),
+      height / (350 + 26 * Math.sqrt(items.length)),
+    ),
+  );
+  const factor = $derived(zoom * fit);
   const nodes = $derived.by(() => {
     const counts = [0, 0, 0, 0, 0, 0];
     return items.map((item) => {
@@ -49,7 +59,8 @@
     drag.y = e.clientY;
     drag.moved = true;
     const node = nodes.find((n) => n.id === drag?.id);
-    if (node) moved[node.id] = { x: node.x + dx / zoom, y: node.y + dy / zoom };
+    if (node)
+      moved[node.id] = { x: node.x + dx / factor, y: node.y + dy / factor };
     else {
       x += dx;
       y += dy;
@@ -77,6 +88,8 @@
   >
 </div>
 <svg
+  bind:clientWidth={width}
+  bind:clientHeight={height}
   role="application"
   aria-label="thought web"
   onpointerdown={(e) =>
@@ -94,7 +107,7 @@
   }}
 >
   <svg x="50%" y="50%" overflow="visible">
-    <g transform={"translate(" + x + " " + y + ") scale(" + zoom + ")"}>
+    <g transform={"translate(" + x + " " + y + ") scale(" + factor + ")"}>
       {#each links as { n, target }}
         <line
           x1={n.x}
@@ -128,7 +141,8 @@
           data-id={n.id}
           cx={n.x}
           cy={n.y}
-          r={active === n ? 11 : n.kind === "idea" ? 9 : 6}
+          r={(active === n ? 12 : n.kind === "idea" ? 10 : 8) /
+            Math.max(0.65, fit)}
           fill={colors[n.mood] && n.mood ? colors[n.mood] : "var(--vt-accent)"}
           onpointerenter={() => (hover = n.id)}
           onpointerleave={() => (hover = "")}

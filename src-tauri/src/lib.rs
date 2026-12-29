@@ -93,13 +93,9 @@ fn pairing(
     let mut store = state.lock().map_err(error)?;
     if let Some((host, key, enabled)) = config {
         if enabled {
-            address(&host).or_else(|e| {
-                if cfg!(desktop) {
-                    Ok(SocketAddrV4::new(Ipv4Addr::LOCALHOST, PORT))
-                } else {
-                    Err(e)
-                }
-            })?;
+            if !cfg!(desktop) {
+                address(&host)?;
+            }
             cipher(&key)?;
         }
         let data = Data {
@@ -292,4 +288,67 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("could not open humm");
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::*;
+    #[test]
+    fn offline_changes_survive_reconnect_and_retry() {
+        let path = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        let key = hex::encode(Cipher::generate_key(&mut OsRng));
+        let entry = Entry {
+            day: "2026-12-29".into(),
+            text: "walk".into(),
+            kind: "task".into(),
+            parent: String::new(),
+            mood: 0,
+            clock: 1,
+            home: true,
+        };
+        let data = Data {
+            enabled: true,
+            key: key.clone(),
+            entries: [("home".into(), entry.clone())].into(),
+            ..Default::default()
+        };
+        let state = Arc::new(Mutex::new(Store {
+            path: path.clone(),
+            data,
+        }));
+        let phone: History = [(
+            "phone".into(),
+            Entry {
+                home: false,
+                text: "read".into(),
+                ..entry
+            },
+        )]
+        .into();
+        for retry in 0..3 {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let server = state.clone();
+            let handle = std::thread::spawn(move || serve(listener.accept().unwrap().0, &server));
+            let secret = if retry == 0 {
+                Cipher::new(&Cipher::generate_key(&mut OsRng))
+            } else {
+                cipher(&key).unwrap()
+            };
+            send(&mut stream, &secret, "test", &phone).unwrap();
+            if retry == 0 {
+                assert!(handle.join().unwrap().is_err());
+                assert_eq!(state.lock().unwrap().data.entries.len(), 1);
+            } else {
+                let (id, merged) = receive(&mut stream, &secret).unwrap();
+                assert_eq!(id, "reply-test");
+                assert_eq!(merged.len(), 2);
+                handle.join().unwrap().unwrap();
+                let saved: Data = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                assert_eq!(saved.entries["home"].text, "walk");
+                assert_eq!(saved.entries["phone"].text, "read");
+            }
+        }
+        fs::remove_file(path).unwrap();
+    }
 }
