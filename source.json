@@ -2,17 +2,32 @@
   "name": "humm",
   "identifier": "com.synkk4.humm.source",
   "sourceURL": "https://raw.githubusercontent.com/synkk4/humm/main/source.json",
-  "apps": [{
-    "name": "humm",
-    "developerName": "synkk4",
-    "bundleIdentifier": "com.synkk4.humm",
-    "localizedDescription": "A quiet journal for moods, small steps and growing ideas.",
-    "iconURL": "https://raw.githubusercontent.com/synkk4/humm/main/src-tauri/icons/icon.png",
-    "appPermissions": {
-      "entitlements": ["com.apple.security.application-groups"],
-      "privacy": {"LocalNetwork":"Sync your journal with your computer."}
-    },
-    "versions": []
-  }],
+  "apps": [
+    {
+      "name": "humm",
+      "developerName": "synkk4",
+      "bundleIdentifier": "com.synkk4.humm",
+      "localizedDescription": "A quiet journal for moods, small steps and growing ideas.",
+      "iconURL": "https://raw.githubusercontent.com/synkk4/humm/main/src-tauri/icons/icon.png",
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {
+          "LocalNetwork": "Sync your journal with your computer."
+        }
+      },
+      "versions": [
+        {
+          "version": "0.3.0",
+          "buildVersion": "3",
+          "date": "2026-12-29T21:49:14Z",
+          "downloadURL": "https://github.com/synkk4/humm/releases/download/v0.3.0/humm.ipa",
+          "size": 2163080,
+          "minOSVersion": "16.0"
+        }
+      ]
+    }
+  ],
   "news": []
 }
