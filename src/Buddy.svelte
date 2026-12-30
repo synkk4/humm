@@ -114,7 +114,7 @@
         opacity: 0,
       }}
     >
-      <div class={{ drift: animate }}>
+      <div class={{ drift: animate, orbit: page === "web" && animate }}>
         <AsciiObject
           background
           surface={artMode === "tissue" ? tissue : shapes[page] || tissue}
@@ -127,7 +127,7 @@
             roll: -0.23,
             scale: 0.96,
           }}
-          motion={animate}
+          motion={animate && page !== "web"}
         />
       </div>
     </div>
@@ -162,6 +162,19 @@
   }
   .drift {
     animation: drift 10s ease-in-out both;
+  }
+  .orbit {
+    animation: float 10s ease-in-out both;
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: perspective(700px) rotateY(0) rotateZ(0);
+    }
+    50% {
+      transform: perspective(700px) translateY(3%) rotateY(24deg) rotateZ(10deg)
+        rotateX(8deg);
+    }
   }
   @keyframes drift {
     50% {
