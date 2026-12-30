@@ -1,6 +1,12 @@
 # humm
 
-A quiet journal for moods, small steps and growing ideas. Linux and iOS share a Rust data store, Tauri 2 and a Svelte 5 interface built with Violet.
+A quiet journal for moods, small steps and growing ideas. Linux, iOS and Android run the same Blood core under Tauri 2 with a Svelte 5 interface built with Violet.
+
+## Blood core
+
+[core/src](core/src) contains the journal rules, task and mood transitions, daily summaries, idea history, deletion filtering and 3D graph layout. Blood compiles to one offline WebAssembly module. The TypeScript bridge passes metadata for display and sends text only when preparing a change. Rust handles native storage and encrypted LAN transport. Svelte handles input and presentation, WebGL draws the moving graph, and Swift hosts the iOS widgets.
+
+The compiled module is checked in for mobile builds. To change the core use [Blood](https://github.com/anomalyco/blood) 0.0.28 with wasm-ld or the Rust toolchain’s linker. Run `npm run build:core` and `node core/smoke.mjs` after `npm ci`. Commit the Blood sources and regenerated `src/humm.wasm` together. The release job tests the compiled module through the TypeScript bridge before building the IPA.
 
 ## SideStore
 
@@ -27,7 +33,7 @@ Build with `npm run tauri build -- --no-bundle` and run `src-tauri/target/releas
 
 ## Daily use
 
-Set your name and feedback preferences in settings. Add a small step in the morning. Mark it done or use the arrow to carry it into tomorrow. Earlier unfinished tasks also appear under **another chance**. Pick a face for your day and a smaller face for an individual journal entry. Tap **prompt** to cycle through gratitude, imagination and practical next steps. The year view opens any date. Add to an idea over time, then use the web to revisit it. Drag to orbit around the center, zoom with the wheel or buttons, and select an entry for its date.
+Set your name and feedback preferences in settings. Add a small step in the morning. Mark it done or use the arrow to carry it into tomorrow. Earlier unfinished tasks also appear under **another chance**. Pick a face for your day and a smaller face for an individual journal entry. Tap **prompt** to cycle through gratitude, imagination and practical next steps. The year view opens any date. Add to an idea over time, then use the web to revisit it. Drag to orbit around the center, zoom with the wheel, and select an entry for its date.
 
 Use Tab or arrows to move, Enter to activate, Ctrl/Command + 1–5 for views, Ctrl/Command + Enter to save a note and Escape to go back. Motion follows both the system and Violet settings.
 

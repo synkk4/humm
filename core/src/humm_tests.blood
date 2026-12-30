@@ -1,0 +1,46 @@
+namespace humm
+
+test "home wins a concurrent edit and later reopening restores carry suggestions" {
+    let r: Request = std.json.decode(r#"{"day":"2026-01-01","today":"2026-01-02","events":[
+        {"kind":"task","id":"t","clock":1,"day":"2026-01-01","home":true,"mood":0,"parent":""},
+        {"kind":"open","id":"a","clock":2,"day":"2026-01-01","home":false,"mood":0,"parent":"t"},
+        {"kind":"done","id":"b","clock":2,"day":"2026-01-01","home":true,"mood":0,"parent":"t"}
+    ]}"#)?
+    assert project(r).complete == 1
+    assert project(r).previous.len() == 0
+    r.events[1].clock = 3
+    assert project(r).previous.len() == 1
+}
+
+test "a removed idea and its offline replies stay hidden" {
+    let r: Request = std.json.decode(r#"{"day":"2026-01-01","today":"2026-01-01","events":[
+        {"kind":"idea","id":"i","clock":1,"day":"2026-01-01","home":true,"mood":0,"parent":""},
+        {"kind":"remove","id":"r","clock":2,"day":"2026-01-01","home":true,"mood":0,"parent":"i"},
+        {"kind":"more","id":"m","clock":3,"day":"2026-01-02","home":false,"mood":0,"parent":"i"}
+    ]}"#)?
+    assert project(r).visible.len() == 0
+    assert project(r).erased.len() == 2
+    let scene = layout(r.events)
+    assert scene.points.len() == 3
+    assert scene.edges.len() == 4
+}
+
+test "selecting the same mood twice removes just the last check-in" {
+    let c = Command { kind:"mood", day:"2026-12-30", text:"", parent:"last", mood:3, current:3, done:false, name:"" }
+    let undo: Change = std.json.decode(prepare(c))?
+    assert undo.kind == "remove" && undo.parent == "last" && undo.mood == 0
+    c.mood = 4
+    let next: Change = std.json.decode(prepare(c))?
+    assert next.kind == "mood" && next.parent == "" && next.mood == 4
+    c.mood = 6
+    assert prepare(c) == "null"
+}
+
+test "task toggles respect the merged state" {
+    let c = Command { kind:"toggle", day:"2026-12-30", text:"", parent:"t", mood:0, current:0, done:false, name:"ari" }
+    let done: Change = std.json.decode(prepare(c))?
+    assert done.kind == "done" && done.message == "one step further. nicely done, ari!"
+    c.done = true
+    let opened: Change = std.json.decode(prepare(c))?
+    assert opened.kind == "open"
+}

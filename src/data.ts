@@ -1,3 +1,4 @@
+import { project } from "./core";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 export const native = isTauri();
 export const moods = ["", "rough", "low", "okay", "good", "great"];
@@ -47,39 +48,16 @@ export async function journal(entry?: Partial<Entry>) {
       localStorage.setItem("humm.preview", JSON.stringify(data));
     }
   }
-  const removed = new Set(
-    Object.values(data)
-      .filter((e) => e.kind === "remove")
-      .map((e) => e.parent),
-  );
-  if (!native && entry && removed.size) {
-    for (const [id, item] of Object.entries(data)) {
-      if (
-        item.kind !== "remove" &&
-        (removed.has(id) || removed.has(item.parent))
-      ) {
-        item.text = "";
-        item.mood = 0;
-        item.kind = "deleted";
-      }
-    }
-    localStorage.setItem("humm.preview", JSON.stringify(data));
-  }
-  return Object.entries(data)
-    .filter(
-      ([id, e]) =>
-        e.kind !== "remove" &&
-        e.kind !== "deleted" &&
-        !removed.has(id) &&
-        !removed.has(e.parent),
-    )
-    .map(([id, value]) => ({ ...value, id }))
-    .sort(
-      (a, b) =>
-        b.clock - a.clock ||
-        Number(b.home) - Number(a.home) ||
-        a.id.localeCompare(b.id),
+  const rows = Object.entries(data).map(([id, value]) => ({ ...value, id }));
+  if (!native && entry?.kind === "remove") {
+    for (const item of project(rows, entry.day!, entry.day!).erased)
+      Object.assign(item, { text: "", mood: 0, kind: "deleted" });
+    localStorage.setItem(
+      "humm.preview",
+      JSON.stringify(Object.fromEntries(rows.map((e) => [e.id, e]))),
     );
+  }
+  return rows;
 }
 export const pitches: Record<string, number[]> = {
   done: [520, 780, 1040],

@@ -1,7 +1,7 @@
 {
   "productName": "humm",
   "identifier": "com.synkk4.humm",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -19,12 +19,12 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     }
   },
   "bundle": {
     "icon": ["icons/icon.png"],
-    "android": { "minSdkVersion": 26, "versionCode": 4 },
-    "iOS": { "minimumSystemVersion": "16.0", "bundleVersion": "4" }
+    "android": { "minSdkVersion": 26, "versionCode": 5 },
+    "iOS": { "minimumSystemVersion": "16.0", "bundleVersion": "5" }
   }
 }

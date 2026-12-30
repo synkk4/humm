@@ -27,6 +27,7 @@ jobs:
       - run: |
           npm ci
           npm run check
+          node core/smoke.mjs
           npm run build
       - name: prepare iOS toolchain
         run: |

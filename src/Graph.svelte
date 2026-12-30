@@ -26,16 +26,7 @@
     why: "reflection",
     mood: "mood",
   };
-  const groups = [
-    "mood",
-    "note",
-    "why",
-    "idea",
-    "more",
-    "task",
-    "done",
-    "open",
-  ];
+  import { layout } from "./core";
   const index = $derived(new Map(items.map((e) => [e.id, e])));
   function describe(e: Entry) {
     return [labels[e.kind], moods[e.mood], e.text || index.get(e.parent)?.text]
@@ -98,55 +89,31 @@
     })),
   );
   const scene = $derived.by(() => {
-    const day = new Map<string, number>(),
-      kind = new Map<string, number>(),
-      ids = new Map(items.map((e, i) => [e.id, i]));
-    const edges: number[][] = [];
-    const nodes = items.map((e, i) => {
-      const group = e.mood ? e.mood - 1 : groups.indexOf(e.kind) + 4;
-      const key = e.mood ? "m" + e.mood : e.kind;
-      const angle = group * 2.4;
-      const phi = i * 2.39996;
-      const radial = 0.1 + 0.38 * Math.sqrt(((i * 137) % 311) / 311);
-      const z = Math.sin(angle * 1.7) * 0.45 + Math.sin(phi * 3.1) * 0.28;
-      const parent = ids.get(e.parent);
-      for (const target of new Set([day.get(e.day), kind.get(key), parent]))
-        if (target !== undefined) edges.push([i, target]);
-      day.set(e.day, i);
-      kind.set(key, i);
-      return {
-        id: e.id,
-        x: Math.cos(angle) * 0.52 + Math.cos(phi) * radial,
-        y: Math.sin(angle) * 0.52 + Math.sin(phi) * radial,
-        z,
-        sx: 0,
-        sy: 0,
-        depth: 0,
-        size: 0,
-        color:
-          colors[e.mood] && e.mood
-            ? colors[e.mood]
-            : [
-                "#f4c887",
-                "#bca2ff",
-                "#a5bfff",
-                "#ffe89e",
-                "#ffb47d",
-                "#82e0cb",
-                "#79e29c",
-                "#8ebcff",
-              ][groups.indexOf(e.kind)] || "#ccbaff",
-      };
-    });
-    // Keep the pivot at the centroid, including for sparse journals.
-    for (const axis of ["x", "y", "z"] as const) {
-      const center = nodes.reduce((sum, n) => sum + n[axis], 0) / nodes.length;
-      for (const n of nodes) n[axis] -= center;
-    }
-    const extent = Math.max(
-      0.45,
-      nodes.reduce((d, n) => Math.max(d, Math.hypot(n.x, n.y, n.z)), 0),
-    );
+    const ids = new Map(items.map((e, i) => [e.id, i]));
+    const { points, edges, extent } = layout(items);
+    const nodes = items.map((e, i) => ({
+      id: e.id,
+      x: points[i].x,
+      y: points[i].y,
+      z: points[i].z,
+      sx: 0,
+      sy: 0,
+      depth: 0,
+      size: 0,
+      color:
+        colors[e.mood] && e.mood
+          ? colors[e.mood]
+          : [
+              "#f4c887",
+              "#bca2ff",
+              "#a5bfff",
+              "#ffe89e",
+              "#ffb47d",
+              "#82e0cb",
+              "#79e29c",
+              "#8ebcff",
+            ][points[i].palette] || "#ccbaff",
+    }));
     return { nodes, edges, extent, ids };
   });
   function draw(now: number) {

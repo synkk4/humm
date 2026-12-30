@@ -9,11 +9,13 @@
   } from "@lucide/svelte";
   import { parse, type Entry } from "./data";
   let {
-    items,
+    ideas,
+    parts,
     thread = $bindable(),
     add,
   }: {
-    items: Entry[];
+    ideas: Entry[];
+    parts: Map<string, Entry[]>;
     thread: string;
     add: (
       kind: string,
@@ -28,16 +30,6 @@
     );
   $effect(() => {
     localStorage.setItem("humm.ideaDrafts", JSON.stringify(drafts));
-  });
-  const ideas = $derived(items.filter((e) => e.kind === "idea"));
-  const parts = $derived.by(() => {
-    const grouped = new Map<string, Entry[]>();
-    for (const item of items)
-      if (item.kind === "more") {
-        if (!grouped.has(item.parent)) grouped.set(item.parent, []);
-        grouped.get(item.parent)!.push(item);
-      }
-    return grouped;
   });
   const current = $derived(ideas.find((e) => e.id === thread));
   const stamp = (d: string) =>

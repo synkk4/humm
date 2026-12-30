@@ -5,7 +5,7 @@ export type Orb = {
   z: number;
   color: string;
 };
-export type Scene = { nodes: Orb[]; edges: number[][]; extent: number };
+export type Scene = { nodes: Orb[]; edges: number[]; extent: number };
 export type Camera = {
   yaw: number;
   pitch: number;
@@ -112,7 +112,7 @@ export function renderer(canvas: HTMLCanvasElement, scene: Scene) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, links);
   gl.bufferData(
     gl.ELEMENT_ARRAY_BUFFER,
-    new Uint32Array(scene.edges.flat()),
+    new Uint32Array(scene.edges),
     gl.STATIC_DRAW,
   );
   gl.enable(gl.BLEND);
@@ -152,7 +152,7 @@ export function renderer(canvas: HTMLCanvasElement, scene: Scene) {
       gl.uniform1i(focused, Number(c.focus >= 0));
       gl.uniform1i(points, 0);
       gl.disable(gl.DEPTH_TEST);
-      gl.drawElements(gl.LINES, scene.edges.length * 2, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.LINES, scene.edges.length, gl.UNSIGNED_INT, 0);
       gl.enable(gl.DEPTH_TEST);
       gl.uniform1i(points, 1);
       gl.drawArrays(gl.POINTS, 0, scene.nodes.length);
@@ -172,7 +172,9 @@ function software(canvas: HTMLCanvasElement, scene: Scene) {
       ctx.clearRect(0, 0, c.width, c.height);
       const projected = scene.nodes.map((n) => project(n, c, scene.extent));
       ctx.beginPath();
-      for (const [a, b] of scene.edges) {
+      for (let i = 0; i < scene.edges.length; i += 2) {
+        const a = scene.edges[i],
+          b = scene.edges[i + 1];
         ctx.moveTo(projected[a].x, projected[a].y);
         ctx.lineTo(projected[b].x, projected[b].y);
       }

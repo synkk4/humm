@@ -52,14 +52,6 @@
     { id: "settings", icon: Settings2 },
   ].map((t) => ({ ...t, label: t.id }));
   const prefs = createPreferences("humm.appearance");
-  const quotes = [
-    "a little space to hear yourself.",
-    "you can have a hard day and still be on your way.",
-    "a small kindness to yourself counts, too.",
-    "ordinary days make room for change.",
-    "pause here. what helped today feel good?",
-    "keep a little of this light for later.",
-  ];
   const prompts = [
     "what’s on your mind?",
     "what’s one small thing you’re grateful for?",
@@ -71,7 +63,8 @@
     today = $state(date()),
     day = $state(date()),
     year = $state(new Date().getFullYear());
-  let entries = $state.raw<Entry[]>([]),
+  import { project, prepare } from "./core";
+  let records = $state.raw<Entry[]>([]),
     error = $state(""),
     status = $state(""),
     busy = $state(false);
@@ -92,41 +85,20 @@
     syncing = false,
     syncStatus = $state("");
   let editor = $state<HTMLTextAreaElement>();
-  const daily = $derived(entries.filter((e) => e.day === day));
-  const checkins = $derived(daily.filter((e) => e.kind === "mood"));
+  const view = $derived(project(records, day, today));
+  const {
+    entries,
+    checkins,
+    notes,
+    tasks,
+    carried,
+    complete,
+    previous,
+    recorded,
+    history: historyMoods,
+  } = $derived(view);
   const mood = $derived(checkins[0]?.mood || 0);
-  const notes = $derived(
-    daily.filter((e) => ["note", "why", "idea", "more"].includes(e.kind)),
-  );
-  const tasks = $derived(daily.filter((e) => e.kind === "task"));
-  const states = $derived(
-    new Map(
-      entries
-        .filter((e) => ["done", "open"].includes(e.kind))
-        .reverse()
-        .map((e) => [e.parent, e.kind]),
-    ),
-  );
-  const done = (t: Entry) => states.get(t.id) === "done";
-  const complete = $derived(tasks.filter(done).length);
-  const carried = $derived(
-    new Set(entries.filter((e) => e.kind === "task").map((e) => e.parent)),
-  );
-  const previous = $derived(
-    entries.filter(
-      (e) =>
-        e.kind === "task" && e.day < today && !done(e) && !carried.has(e.id),
-    ),
-  );
-  const historyMoods = $derived(
-    new Map(
-      entries
-        .filter((e) => e.kind === "mood")
-        .reverse()
-        .map((e) => [e.day, e.mood]),
-    ),
-  );
-  const recorded = $derived(new Set(entries.map((e) => e.day)));
+  const done = (t: Entry) => view.completed.has(t.id);
   let artMode = $state(localStorage.getItem("humm.object") || "cloud");
   let deleted = $state<string[]>(
     JSON.parse(localStorage.getItem("humm.deletedSounds") || "[]"),
@@ -177,13 +149,11 @@
       if (tap && haptics) navigator.vibrate?.(14);
       return;
     }
-    const list = entries.filter((e) => e.kind === "task" && e.day === today);
+
     const snapshot = JSON.stringify({
       day: today,
       mood: moods[historyMoods.get(today) || 0] || "check in",
-      progress: list.length
-        ? list.filter(done).length + " of " + list.length + " done"
-        : "plan today",
+      progress: view.progress,
       week: Array.from(
         { length: 7 },
         (_, i) => historyMoods.get(date(i - 6)) || 0,
@@ -203,7 +173,7 @@
       const result = await journal();
       if (current === revision) {
         lastCount = count;
-        entries = result;
+        records = result;
         widget();
       }
     } catch (e) {
@@ -262,28 +232,25 @@
     busy = true;
     error = "";
     status = "";
-    play(kind);
     try {
       ++revision;
-      entries = await journal({
-        day: when,
-        kind,
-        text: text.trim(),
-        mood: value,
-        parent,
-      });
+      const { message, ...change } = prepare(
+        {
+          day: when,
+          kind,
+          text: text.trim(),
+          mood: value,
+          parent,
+        },
+        name,
+        mood,
+        view.completed.has(parent),
+      );
+      play(change.kind);
+      records = await journal(change);
       widget(true);
       void sync();
-      status =
-        kind === "done"
-          ? "one step further. nicely done" + (name ? ", " + name : "") + "!"
-          : kind === "mood"
-            ? ""
-            : kind === "open"
-              ? "take your time."
-              : kind === "remove"
-                ? "removed"
-                : "saved";
+      status = message;
       return true;
     } catch (e) {
       error = "couldn’t save · " + e;
@@ -500,17 +467,13 @@
           </h1>
           {#if day !== today}<Button onclick={() => go("today")}
               >back to today</Button
-            >{:else}<p>{quotes[mood]}</p>{/if}
+            >{:else}<p>{view.quote}</p>{/if}
         </div>
       </section>
       <div class="layout">
         <div class="vt-stack">
           <Panel title="how are you feeling?">
-            {@render faces(mood, (i) =>
-              i === mood
-                ? add("remove", "", 0, checkins[0].id)
-                : add("mood", "", i),
-            )}
+            {@render faces(mood, (i) => add("mood", "", i, checkins[0]?.id))}
             {#if checkins.length}<details>
                 <summary>mood changes · {checkins.length}</summary>
                 {#each checkins as entry}
@@ -604,8 +567,7 @@
               <div class="row">
                 <button
                   class={["task", { finished: done(item) }]}
-                  onclick={() =>
-                    add(done(item) ? "open" : "done", "", 0, item.id)}
+                  onclick={() => add("toggle", "", 0, item.id)}
                   ><span
                     >{#if done(item)}<Check size={16} />{/if}</span
                   >{item.text}</button
@@ -709,7 +671,7 @@
           {/each}
         </div>
       {:else if page === "ideas"}
-        <Ideas items={entries} bind:thread {add} />
+        <Ideas ideas={view.ideas} parts={view.parts} bind:thread {add} />
       {:else if page === "web"}
         <Panel title="all time"
           >{#if entries.length}<Graph

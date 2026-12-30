@@ -1,0 +1,33 @@
+namespace humm
+
+@derive(std.Json)
+priv struct Command { kind: str, text: str, mood: u64, parent: str, day: str, name: str, current: u64, done: bool }
+@derive(std.Json)
+priv struct Change { kind: str, text: str, mood: u64, parent: str, day: str, message: str }
+
+priv fn prepare(c: Command) -> str {
+    let undo = c.kind == "mood" && c.current == c.mood
+    let kind = match c.kind {
+        "toggle" => if c.done { "open" } else { "done" },
+        "mood" => if undo { "remove" } else { "mood" },
+        _ => c.kind.clone(),
+    }
+    let valid = match kind {
+        "note" | "why" | "task" | "idea" => c.text != "",
+        "more" => c.text != "" && c.parent != "",
+        "mood" => c.mood > 0,
+        "done" | "open" | "remove" => c.parent != "",
+        _ => false,
+    }
+    if !valid || c.mood > 5 || c.day.len() != 10 { return "null" }
+    let message = match kind {
+        "done" => if c.name == "" { "one step further. nicely done!" } else { "one step further. nicely done, ${c.name}!" },
+        "mood" => "",
+        "open" => "take your time.",
+        "remove" => "removed",
+        _ => "saved",
+    }
+    let parent = if kind == "mood" { "" } else { c.parent.clone() }
+    let mood = if undo { 0 } else { c.mood }
+    std.json.encode(Change { kind, day: c.day.clone(), mood, parent, text: c.text.clone(), message })
+}

@@ -1,0 +1,70 @@
+namespace humm
+
+@derive(std.Json, Copy)
+priv struct Point { x: f64, y: f64, z: f64, palette: u64 }
+@derive(std.Json)
+priv struct Scene { points: Vec<Point>, edges: Vec<u64>, extent: f64 }
+
+priv fn palette(kind: str) -> u64 {
+    match kind {
+        "mood" => 0, "note" => 1, "why" => 2, "idea" => 3,
+        "more" => 4, "task" => 5, "done" => 6, "open" => 7, _ => 8,
+    }
+}
+
+// Connect each point to its nearest preceding day and theme peers and its parent.
+// Layout is computed once per revision. Camera animation stays on the GPU.
+priv fn layout(events: [Event]) -> Scene {
+    let points: Vec<Point> = Vec.new()
+    let edges: Vec<u64> = Vec.new()
+    let ids: Map<str,u64> = Map.new()
+    let days: Map<str,u64> = Map.new()
+    let themes: Map<u64,u64> = Map.new()
+    let n = events.len()
+    let cx = 0.0f64
+    let cy = 0.0f64
+    let cz = 0.0f64
+    for i in 0..n { ids.insert(events[i].id.clone(),i) }
+    for i in 0..n {
+        let e: view Event = events[i]
+        let color = palette(e.kind)
+        let group = if e.mood > 0 { e.mood - 1 } else { color + 5 }
+        let a = group.to_f64() * 2.4
+        let b = i.to_f64() * 2.39996
+        let radial = 0.1 + 0.38 * std.f64.sqrt(((i * 137) % 311).to_f64() / 311.0)
+        let x = std.f64.cos(a)*0.52 + std.f64.cos(b)*radial
+        let y = std.f64.sin(a)*0.52 + std.f64.sin(b)*radial
+        let z = std.f64.sin(a*1.7)*0.45 + std.f64.sin(b*3.1)*0.28
+        cx += x
+        cy += y
+        cz += z
+        points.push(Point { x, y, z, palette: color })
+        let day = days.get_cloned(e.day) ?? n
+        let theme = themes.get_cloned(group) ?? n
+        let parent = ids.get_cloned(e.parent) ?? n
+        if day < n && events[day].parent != e.id {
+            edges.push(i)
+            edges.push(day)
+        }
+        if theme < n && theme != day && events[theme].parent != e.id {
+            edges.push(i)
+            edges.push(theme)
+        }
+        if parent < n && parent != day && parent != theme && parent != i {
+            edges.push(i)
+            edges.push(parent)
+        }
+        days.insert(e.day.clone(),i)
+        themes.insert(group,i)
+    }
+    let extent = 0.45f64
+    for i in 0..n {
+        points[i].x -= cx / n.to_f64()
+        points[i].y -= cy / n.to_f64()
+        points[i].z -= cz / n.to_f64()
+        let p: view Point = points[i]
+        let radius = std.f64.sqrt(p.x*p.x + p.y*p.y + p.z*p.z)
+        if radius > extent { extent = radius }
+    }
+    Scene { points, edges, extent }
+}
