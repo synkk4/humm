@@ -20,7 +20,7 @@ config = json.loads(Path("src-tauri/tauri.conf.json").read_text())
 ios = config["bundle"]["iOS"]
 versions = dict(CFBundleVersion=ios["bundleVersion"], CFBundleShortVersionString=config["version"])
 group = {"com.apple.security.application-groups": ["group.com.synkk4.humm"]}
-frameworks = ["CoreGraphics", "Metal", "MetalKit", "QuartzCore", "Security", "UIKit",
+frameworks = ["AVFoundation", "CoreGraphics", "Metal", "MetalKit", "QuartzCore", "Security", "UIKit",
               "WebKit", "Foundation", "CoreFoundation", "SystemConfiguration", "Network"]
 app = dict(
     type="application", platform="iOS", sources=["main.mm", "Bridge.swift", "Assets.xcassets"],
@@ -29,7 +29,7 @@ app = dict(
                             OTHER_LDFLAGS=["$(inherited)", "$(PROJECT_DIR)/libhumm_lib.a", "-lc++", "-lz", "-lsqlite3"])),
     info=dict(path="Info.plist", properties=dict(
         **versions, CFBundleDisplayName="humm", UILaunchScreen={}, LSRequiresIPhoneOS=True,
-        NSLocalNetworkUsageDescription="Sync your journal with your computer.")),
+        NSBonjourServices=["_humm._tcp"], NSLocalNetworkUsageDescription="Sync your journal with your computer.")),
     entitlements=dict(path="humm.entitlements", properties=group),
     dependencies=[dict(sdk=f + ".framework") for f in frameworks] +
                  [dict(target="HummWidgets", embed=True)],

@@ -2,8 +2,8 @@
   import { onMount } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { renderer, project, type Camera } from "./orbit";
-  import { Button, Menu } from "@violet/desktop";
-  import { RotateCcw, ArrowRight } from "@lucide/svelte";
+  import { Button } from "@violet/desktop";
+  import { RotateCcw, ArrowRight, Search, X } from "@lucide/svelte";
   import { colors, moods, type Entry } from "./data";
   let {
     items,
@@ -57,7 +57,7 @@
     idleTimer = 0,
     phase = 0,
     lastMove = 0,
-    travel = 0;
+    travel = 1;
   let camera: Camera = {
     width: 1,
     height: 1,
@@ -82,12 +82,94 @@
         )
       : items,
   );
-  const menuItems = $derived(
-    choices.slice(0, 50).map((e) => ({
-      label: e.day + " · " + describe(e).slice(0, 64),
-      run: () => choose(e.id),
-    })),
-  );
+  let expanded = $state(false),
+    cursor = $state(0);
+  let search: HTMLInputElement;
+  const results = $derived(choices.slice(0, 50));
+  function selectResult(id: string) {
+    expanded = false;
+    search.blur();
+    query = "";
+    choose(id);
+  }
+  function findKey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      expanded = false;
+      search.blur();
+    }
+    if (e.key === "Enter" && results[cursor]) {
+      e.preventDefault();
+      selectResult(results[cursor].id);
+    }
+    if (["ArrowUp", "ArrowDown"].includes(e.key) && results.length) {
+      e.stopPropagation();
+      e.preventDefault();
+      expanded = true;
+      cursor =
+        (cursor + (e.key === "ArrowUp" ? -1 : 1) + results.length) %
+        results.length;
+      requestAnimationFrame(() =>
+        document
+          .getElementById("match-" + cursor)
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+    }
+  }
+  const pointers = new Map<number, { x: number; y: number }>();
+  let distance = 0,
+    offsetX = 0,
+    offsetY = 0,
+    fromZoom = 1,
+    fromX = 0,
+    fromY = 0;
+  function span() {
+    const [a, b] = pointers.values();
+    return Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  function start(e: PointerEvent) {
+    if (e.button !== 0 || pointers.size >= 2) return;
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    velocityX = velocityY = 0;
+    lastMove = e.timeStamp;
+    hover = "";
+    if (pointers.size === 2) {
+      distance = span();
+      if (drag) drag.moved = true;
+    } else
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        moved: false,
+        node: hit(e),
+      };
+  }
+  function end(e: PointerEvent) {
+    if (!pointers.delete(e.pointerId)) return;
+    if (pointers.size) {
+      const [id, p] = pointers.entries().next().value!;
+      drag = { id, ...p, moved: true, node: "" };
+      lastMove = e.timeStamp;
+      return;
+    }
+    if (drag && !drag.moved && e.type === "pointerup") choose(drag.node);
+    if (e.type !== "pointerup" || e.timeStamp - lastMove > 100)
+      velocityX = velocityY = 0;
+    drag = undefined;
+    invalidate();
+  }
+  function glide(target: number) {
+    fromZoom = zoom;
+    fromX = offsetX;
+    fromY = offsetY;
+    targetZoom = target;
+    last = performance.now();
+    travel = 0;
+    invalidate();
+  }
   const scene = $derived.by(() => {
     const ids = new Map(items.map((e, i) => [e.id, i]));
     const { points, edges, extent } = layout(items);
@@ -133,15 +215,18 @@
       velocityY *= friction;
     }
     const moving = Math.abs(velocityX) + Math.abs(velocityY) > 0.012;
-    const ease = animate ? 1 - Math.exp(-dt * 12) : 1;
-    zoom += (targetZoom - zoom) * ease;
-    travel += ((selected ? 1 : 0) - travel) * ease;
-    const easing =
-      Math.abs(targetZoom - zoom) > 0.001 ||
-      Math.abs((selected ? 1 : 0) - travel) > 0.001;
+    travel = animate ? Math.min(1, travel + dt / 0.56) : 1;
+    const ease = travel * travel * (3 - 2 * travel);
+    if (travel < 1) zoom = fromZoom + (targetZoom - fromZoom) * ease;
+    else zoom += (targetZoom - zoom) * (animate ? 1 - Math.exp(-dt * 18) : 1);
+    const easing = travel < 1 || Math.abs(targetZoom - zoom) > 0.001;
     const breathe = animate && !drag && !moving && !hover && !selected;
     if (breathe) phase += dt;
-    const ratio = Math.min(devicePixelRatio, 2);
+    const ratio = Math.min(
+      devicePixelRatio,
+      3,
+      Math.sqrt(3000000 / (width * height)),
+    );
     if (
       canvas.width !== Math.round(width * ratio) ||
       canvas.height !== Math.round(height * ratio)
@@ -161,11 +246,14 @@
       focus: scene.ids.get(hover || selected) ?? -1,
     };
     const pivot = scene.ids.get(selected);
-    if (pivot !== undefined) {
-      const pos = project(scene.nodes[pivot], camera, scene.extent);
-      camera.x = (pos.x - width / 2) * travel;
-      camera.y = (pos.y - height / 2) * travel;
-    }
+    const pos =
+      pivot === undefined
+        ? null
+        : project(scene.nodes[pivot], camera, scene.extent);
+    camera.x = offsetX =
+      fromX * (1 - ease) + (pos ? pos.x - width / 2 : 0) * ease;
+    camera.y = offsetY =
+      fromY * (1 - ease) + (pos ? pos.y - height / 2 : 0) * ease;
     engine.draw(camera);
     if (hover && camera.focus >= 0) {
       const pos = project(scene.nodes[camera.focus], camera, scene.extent);
@@ -232,16 +320,24 @@
   }
   function choose(id: string) {
     velocityX = velocityY = 0;
-    if (id !== selected) travel = 0;
+
     selected = id;
     hover = "";
-    targetZoom = id ? 3.2 : 1;
+    glide(id ? 2.7 : 1);
     play("point");
     invalidate();
   }
   function move(e: PointerEvent) {
     if (!drag) {
       if (e.pointerType !== "touch") hover = hit(e);
+      return;
+    }
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const next = span();
+      scale(next / distance);
+      distance = next;
       return;
     }
     if (drag.id !== e.pointerId) return;
@@ -253,25 +349,35 @@
     drag.moved = true;
     drag.x = e.clientX;
     drag.y = e.clientY;
-    yaw += dx * 0.009;
-    pitch -= dy * 0.009;
-    velocityX = Math.max(-5, Math.min(5, (dx * 9) / elapsed));
-    velocityY = Math.max(-5, Math.min(5, (-dy * 9) / elapsed));
+    yaw -= dx * 0.009;
+    pitch += dy * 0.009;
+    velocityX = Math.max(-5, Math.min(5, (-dx * 9) / elapsed));
+    velocityY = Math.max(-5, Math.min(5, (dy * 9) / elapsed));
     invalidate();
   }
   function scale(factor: number) {
+    travel = 1;
     targetZoom = Math.max(0.25, Math.min(10, targetZoom * factor));
     invalidate();
   }
   function reset() {
-    velocityX = velocityY = travel = phase = 0;
-    targetZoom = 1;
+    velocityX = velocityY = phase = 0;
+    glide(1);
     yaw = -0.3;
     pitch = 0.16;
     selected = hover = query = "";
     invalidate();
   }
   function keys(e: KeyboardEvent) {
+    if (e.key === "+" || e.key === "=" || e.key === "-") {
+      scale(e.key === "-" ? 0.8 : 1.25);
+      return;
+    }
+    if (e.key === "Escape" && selected) {
+      e.stopPropagation();
+      reset();
+      return;
+    }
     if (!e.key.startsWith("Arrow")) return;
     e.preventDefault();
     e.stopPropagation();
@@ -282,18 +388,69 @@
 </script>
 
 <div class="controls row">
-  <input
-    class="vt-input"
-    placeholder="search all entries"
-    aria-label="search all entries"
-    bind:value={query}
-  />
-  <Menu label="explore entries" items={menuItems} />
-  <Button aria-label="reset view" onclick={reset}
-    ><RotateCcw size={16} /></Button
+  <div
+    class="finder"
+    onfocusout={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) expanded = false;
+    }}
+  >
+    <Search size={16} />
+    <input
+      class="vt-input"
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={expanded}
+      aria-controls="matches"
+      aria-activedescendant={expanded && results[cursor]
+        ? "match-" + cursor
+        : undefined}
+      bind:this={search}
+      placeholder="find an entry"
+      aria-label="search all entries"
+      bind:value={query}
+      onfocus={() => {
+        expanded = true;
+        cursor = 0;
+      }}
+      oninput={() => {
+        cursor = 0;
+        expanded = true;
+      }}
+      onkeydown={findKey}
+    />
+    {#if expanded}<Button
+        variant="quiet"
+        aria-label="close search"
+        onclick={() => {
+          query = "";
+          expanded = false;
+        }}><X size={16} /></Button
+      >{/if}
+    {#if expanded}
+      <div class="matches" id="matches" role="listbox" aria-label="entries">
+        {#each results as entry, i (entry.id)}
+          <button
+            role="option"
+            id={"match-" + i}
+            aria-selected={i === cursor}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => selectResult(entry.id)}
+          >
+            <small>{entry.day} · {labels[entry.kind]}</small>
+            <span
+              >{entry.text ||
+                index.get(entry.parent)?.text ||
+                moods[entry.mood]}</span
+            >
+          </button>
+        {:else}<small>no matching entries</small>{/each}
+      </div>
+    {/if}
+  </div>
+  <Button variant="quiet" aria-label="reset view" onclick={reset}
+    ><RotateCcw size={17} /></Button
   >
 </div>
-{#if !choices.length}<small>no matching entries</small>{/if}
 <div class={["stage", { focused: !!selected }]}>
   <canvas
     tabindex="0"
@@ -301,31 +458,12 @@
     bind:this={canvas}
     bind:clientWidth={width}
     bind:clientHeight={height}
-    onpointerdown={(e) => {
-      if (e.button !== 0) return;
-      velocityX = velocityY = 0;
-      lastMove = e.timeStamp;
-      canvas.setPointerCapture(e.pointerId);
-      drag = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        moved: false,
-        node: hit(e),
-      };
-      hover = "";
-    }}
+    onpointerdown={start}
     onpointermove={move}
     onpointerleave={() => (hover = "")}
-    onpointercancel={() => (drag = undefined)}
-    onpointerup={(e) => {
-      if (drag?.id === e.pointerId) {
-        if (!drag.moved) choose(drag.node);
-        if (e.timeStamp - lastMove > 100) velocityX = velocityY = 0;
-        drag = undefined;
-        invalidate();
-      }
-    }}
+    onpointercancel={end}
+    onpointerup={end}
+    onlostpointercapture={end}
     onwheel={(e) => {
       e.preventDefault();
       scale(Math.exp(-e.deltaY * 0.001));
@@ -358,9 +496,7 @@
   </div>
 {:else}<small
     >{choices.length}
-    {choices.length === 1 ? "entry" : "entries"}{choices.length > 50
-      ? " · search to narrow the menu"
-      : ""}</small
+    {choices.length === 1 ? "entry" : "entries"}</small
   >{/if}
 
 <style>
@@ -388,36 +524,72 @@
   canvas {
     display: block;
     width: 100%;
-    height: clamp(260px, 53dvh, 720px);
+    height: clamp(240px, 46dvh, 620px);
     touch-action: none;
     cursor: grab;
     background: radial-gradient(ellipse, var(--vt-tint), transparent 72%);
   }
-  .focused canvas {
-    height: clamp(180px, 35dvh, 520px);
-  }
+
   canvas:active {
     cursor: grabbing;
   }
-  .controls {
-    flex-wrap: wrap;
+  .finder {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 0.45em;
+    color: var(--vt-dim);
+    border-bottom: 1px solid var(--vt-line);
   }
-  .controls input {
-    flex: 1 1 140px;
+  .finder:focus-within {
+    border-color: var(--vt-accent);
+  }
+  .finder input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    padding-inline: 0;
+    text-overflow: ellipsis;
+  }
+  .matches {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 5px);
+    z-index: 2;
+    background: var(--vt-panel);
+    border: 1px solid var(--vt-line);
+    max-height: min(18rem, 34dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0.35em;
+    box-shadow: 0 10px 24px #0004;
+  }
+  .matches button {
+    display: grid;
+    text-align: left;
+    gap: 0.14em;
+    width: 100%;
+    padding: 0.6em;
+    color: var(--vt-text);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .matches span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .matches button:is(:hover, [aria-selected="true"]) {
+    background: var(--vt-tint);
+  }
+  .matches small {
+    font-size: 0.75em;
+    color: var(--vt-accent);
   }
   .caption {
     min-height: 3em;
-  }
-  @media (max-width: 640px) {
-    .controls input {
-      flex-basis: 100%;
-    }
-    .controls {
-      gap: 0.25em;
-    }
-    .controls :global(.vt-btn) {
-      min-width: 36px;
-      padding: 0.45em;
-    }
   }
 </style>

@@ -39,9 +39,11 @@ Use Tab or arrows to move, Enter to activate, Ctrl/Command + 1–5 for views, Ct
 
 ## Pair on a local network
 
-1. Open **settings → home sync** on Linux and enable sync. Keep humm running. Allow inbound TCP 48627 on the private network.
-2. On the phone enter the computer's private IPv4 address and pairing key, enable sync and allow local network access. Keep the key private. Anyone with it and network access can read and add entries.
-3. Keep both apps open for one sync cycle (15 seconds) or tap **sync now**. If the address changes, disable sync on the phone, edit the address and enable it again.
+1. In Linux **settings → home sync**, enable home sync and tap **pair a phone**.
+2. On your phone allow local network access and open the same settings. Pick your computer, enter its six-digit code, and tap **pair and sync**. Each code expires in two minutes or after one attempt. Get a new code for each phone.
+3. Leave both apps open for a sync cycle (15 seconds) or tap **sync now**. Your phone will try to rediscover a paired computer when its address changes.
+
+Discovery uses Bonjour on iOS and Android network service discovery with `_humm._tcp`. The computer advertises its hostname while sync is enabled. Allow mDNS (UDP 5353) and TCP 48627 on your private LAN. If discovery is unavailable, enter the local address shown under **advanced pairing** and use the code. Existing pairs keep working. The long key remains available for manual pairing. Keep it private. The code uses [SPAKE2](https://docs.rs/spake2/0.4.0/spake2/) to establish a temporary encrypted channel for transferring the long key.
 
 Each device saves independently. When disconnected, keep journaling normally. A shared reachable network is required for exchange. A local hotspot or wired LAN works without internet. A foreground phone retries automatically. Private network isolation can prevent devices reaching each other.
 
@@ -61,4 +63,4 @@ Keep the app signing keystore `humm.p12` and its password file `password` in `~/
 
 ## Revisiting entries
 
-Select an orb to zoom in. Drag to orbit or use the arrow keys, then reset to return to the full web. Motion follows your accessibility and appearance settings. In settings choose a cloud or tissue, or remove individual sound effects and restore them later. Deleting an idea removes all of its thoughts, including any that sync later. An individual thought can be removed independently.
+Select an orb to zoom in. Drag to orbit or use the arrow keys, then reset to return to the full web. Motion follows your accessibility and appearance settings. On touchscreens pinch to zoom. Search by date, mood or words from an entry. In settings choose different artwork for each page or keep the tissue everywhere. Adjust volume and haptic intensity independently or remove individual sound effects and restore them later. Deleting an idea removes all of its thoughts, including any that sync later. An individual thought can be removed independently.

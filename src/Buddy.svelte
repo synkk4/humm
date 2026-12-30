@@ -1,93 +1,93 @@
 <script lang="ts">
   import { AsciiObject, tissue } from "@violet/desktop";
   import { prefersReducedMotion } from "svelte/motion";
+  import { fly } from "svelte/transition";
+  import { quintOut, cubicIn } from "svelte/easing";
+
   let {
     page,
     artMode,
     motion,
     palette,
     activity,
-    mood,
+    direction,
   }: {
     page: string;
     artMode: string;
     motion: boolean;
     palette: string;
     activity: number;
-    mood: number;
+    direction: number;
   } = $props();
-  const lobes = [
-    [-0.99, 0.19, 0.53],
-    [-0.53, -0.19, 0.6],
-    [0.07, -0.43, 0.73],
-    [0.68, -0.12, 0.56],
-    [1.06, 0.24, 0.46],
-    [0, 0.28, 0.94],
-  ];
-  function cloud(u: number, v: number): [number, number, number] {
-    const part = Math.min(lobes.length - 1, Math.floor(u * lobes.length));
-    const [cx, cy, r] = lobes[part];
-    const angle =
-      (u * lobes.length - part) * Math.PI + 0.045 * Math.sin(v * 183);
-    const radius = r * Math.sin(angle);
+
+  type Surface = (u: number, v: number) => readonly [number, number, number];
+  const { sin, cos, PI } = Math,
+    turn = 2 * PI;
+  // Parametric surfaces use Violet's depth buffer and shaded glyph atlas.
+  const shell: Surface = (u, v) => {
+    const a = u * turn * 2.35,
+      b = v * turn,
+      r = 0.12 + 0.94 * u * u;
+    const rib = (0.13 + 0.37 * u) * (1 + 0.048 * cos(74 * a));
     return [
-      cx + Math.cos(angle) * r,
-      cy + radius * Math.cos(2 * Math.PI * v) * (part === 5 ? 0.55 : 1),
-      radius * Math.sin(2 * Math.PI * v),
+      (r + rib * cos(b)) * cos(a),
+      (r + rib * cos(b)) * sin(a),
+      rib * sin(b) + u - 0.52,
     ];
-  }
-  const positions: Record<string, number[]> = {
-    today: [23, -26],
-    ideas: [22, -30],
-    year: [24, -31],
-    web: [22, -33],
-    settings: [22, -31],
   };
-  let visible = $state(!document.hidden);
-  let awake = $state(true);
-  let restTimer: number;
+  const bloom: Surface = (u, v) => {
+    const a = u * turn,
+      r = 0.1 + v * (1.08 + 0.33 * cos(6 * a));
+    return [
+      r * cos(a),
+      r * sin(a),
+      0.78 * v * v -
+        0.38 +
+        0.27 * sin(6 * a + 0.7) * v +
+        0.09 * cos(12 * a) * v,
+    ];
+  };
+  const knot: Surface = (u, v) => {
+    const a = u * turn,
+      b = v * turn;
+    const x = cos(2 * a),
+      y = sin(2 * a),
+      r = 0.94 + 0.43 * cos(3 * a) + 0.22 * cos(b);
+    return [r * x, r * y, 0.51 * sin(3 * a) + 0.22 * sin(b)];
+  };
+  const twist: Surface = (u, v) => {
+    const a = u * turn,
+      b = v * turn + 3 * a;
+    const r = 0.95 + 0.52 * cos(b) * cos(a) - 0.2 * sin(b) * sin(a);
+    return [
+      r * cos(a),
+      r * sin(a),
+      0.52 * cos(b) * sin(a) + 0.2 * sin(b) * cos(a),
+    ];
+  };
+  const shapes: Record<string, Surface> = {
+    today: tissue,
+    year: shell,
+    ideas: bloom,
+    web: knot,
+    settings: twist,
+  };
+  let awake = $state(true),
+    visible = $state(!document.hidden);
+  let timer: number;
   function wake() {
     awake = true;
-    clearTimeout(restTimer);
-    restTimer = window.setTimeout(() => (awake = false), 12000);
+    clearTimeout(timer);
+    timer = window.setTimeout(() => (awake = false), 10000);
   }
   $effect(() => {
     void page;
     void activity;
     wake();
-    return () => clearTimeout(restTimer);
+    return () => clearTimeout(timer);
   });
-  const animate = $derived(
-    motion && visible && awake && !prefersReducedMotion.current,
-  );
-  const position = $derived(positions[page] || positions.today);
-  let track: HTMLDivElement;
-  $effect(() => {
-    if (!animate) return;
-    // Sample the slow cloud drift independently from the graph's frame rate.
-    const start = performance.now();
-    const drift = () => {
-      if (document.hidden) return;
-      const t = (performance.now() - start) / 1000;
-      track.style.transform =
-        "translate3d(" +
-        Math.sin(t * 0.32) * 3 +
-        "vw," +
-        Math.sin(t * 0.5) * 1.8 +
-        "vh,0) rotate(" +
-        Math.sin(t * 0.43) * 3 +
-        "deg)";
-      track.style.setProperty("--wave", String(Math.sin(t * 0.45)));
-    };
-    const timer = setInterval(drift, 100);
-    return () => {
-      clearInterval(timer);
-      if (!motion || prefersReducedMotion.current) {
-        track.style.transform = "";
-        track.style.removeProperty("--wave");
-      }
-    };
-  });
+  const moving = $derived(motion && !prefersReducedMotion.current);
+  const animate = $derived(moving && visible && awake);
 </script>
 
 <svelte:document
@@ -97,69 +97,44 @@
   }}
 />
 <svelte:window onpointerdown={wake} onkeydown={wake} />
-<div class="sky" aria-hidden="true" data-animate={animate}>
-  <div
-    class="track"
-    bind:this={track}
-    style:left={position[0] + 50 + "%"}
-    style:top={position[1] + 50 + "%"}
-  >
-    <div class="puff">
-      {#if artMode === "tissue"}
+<div class="sky" aria-hidden="true">
+  {#key page + artMode}
+    <div
+      class={["track", { home: page === "today" }]}
+      in:fly={{
+        x: direction * innerWidth * 0.89,
+        duration: moving ? 630 : 0,
+        easing: quintOut,
+        opacity: 0.2,
+      }}
+      out:fly={{
+        x: -direction * innerWidth * 0.92,
+        duration: moving ? 310 : 0,
+        easing: cubicIn,
+        opacity: 0,
+      }}
+    >
+      <div class={{ drift: animate }}>
         <AsciiObject
           background
-          surface={tissue}
-          speed={0.075}
-          wind={1.05}
+          surface={artMode === "tissue" ? tissue : shapes[page] || tissue}
+          speed={page === "today" ? 0.11 : 0.21}
+          wind={0.92}
           {activity}
-          motion={animate}
           {palette}
+          pose={{
+            pitch: page === "ideas" ? 0.59 : 0.72,
+            roll: -0.23,
+            scale: 0.96,
+          }}
+          motion={animate}
         />
-      {:else}
-        <div class="billow">
-          <AsciiObject
-            background
-            surface={cloud}
-            {activity}
-            speed={0}
-            pose={{ yaw: -0.22, pitch: 0, roll: 0 }}
-            motion={false}
-            {palette}
-          />
-        </div>
-        <div class="expression">
-          <span>{mood === 5 ? "^" : "●"}</span>
-          <svg
-            width="0.68em"
-            height="0.54em"
-            viewBox="0 0 20 16"
-            aria-hidden="true"
-          >
-            <path
-              d={mood === 1
-                ? "M2 12 Q10 -1 18 12"
-                : mood === 2
-                  ? "M2 9 Q6 6 10 9 T18 9"
-                  : "M2 5 C3 16 17 16 18 5"}
-              fill="none"
-              stroke="currentColor"
-              stroke-width="3"
-              stroke-linecap="round"
-            />
-          </svg>
-          <span>{mood === 5 ? "^" : "●"}</span>
-        </div>
-      {/if}
+      </div>
     </div>
-  </div>
+  {/key}
 </div>
 
 <style>
-  .billow {
-    transform: perspective(780px) rotateY(calc(var(--wave, 0) * 12deg))
-      skewX(calc(var(--wave, 0) * -2deg))
-      scaleY(calc(1 + var(--wave, 0) * 0.055));
-  }
   .sky {
     position: fixed;
     inset: 0;
@@ -169,18 +144,15 @@
   }
   .track {
     position: absolute;
-    width: min(39vw, 540px);
-    translate: -50% -50%;
+    top: calc(var(--vt-safe-top) + 6em);
+    left: calc(50% + min(22vw, 245px));
+    width: min(36vw, 442px);
+    translate: -50% -32%;
   }
-  .sky[data-animate="true"] .track {
-    transition:
-      left 0.65s ease,
-      top 0.65s ease;
+  .home {
+    top: calc(var(--vt-safe-top) + 8em);
   }
-  .puff {
-    opacity: 0.92;
-  }
-  .puff :global(.vt-object) {
+  .track :global(.vt-object) {
     border: 0;
     background: none;
     opacity: 1;
@@ -188,48 +160,24 @@
     width: 100%;
     display: block;
   }
-  .expression {
-    position: absolute;
-    left: 50%;
-    top: 52%;
-    transform: translate(-50%, -50%);
-    display: flex;
-    gap: 0.35em;
-    color: var(--vt-text);
-    align-items: center;
-    font-size: clamp(22px, 3.2vw, 52px);
-    font-weight: bold;
-    text-shadow:
-      0 0 6px var(--vt-bg),
-      0 0 12px var(--vt-bg);
+  .drift {
+    animation: drift 10s ease-in-out both;
   }
-  .expression svg {
-    filter: drop-shadow(0 0 3px var(--vt-bg));
-  }
-  .expression span {
-    font-size: 0.68em;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .sky[data-animate="true"] span {
-      animation: blink 6s infinite;
+  @keyframes drift {
+    50% {
+      transform: translate3d(-4%, 3%, 0) rotate(5deg);
     }
   }
-  @keyframes blink {
-    0%,
-    44%,
-    48%,
-    100% {
-      transform: scaleY(1);
-    }
-    46% {
-      transform: scaleY(0.05);
-    }
-  }
-  @media (max-width: 650px) {
+  @media (any-pointer: coarse), (max-width: 650px) {
     .track {
-      width: 50vw;
-      margin-left: 5vw;
-      margin-top: -9dvh;
+      left: 79%;
+      top: calc(var(--vt-safe-top) + 3.65em);
+      width: min(39vw, 175px);
+      translate: -50% -50%;
+    }
+    .home {
+      top: calc(var(--vt-safe-top) + 7em);
+      width: min(48vw, 230px);
     }
   }
 </style>

@@ -1,3 +1,4 @@
+mod nearby;
 use chacha20poly1305::{
     aead::{Aead, AeadCore, OsRng},
     ChaCha20Poly1305 as Cipher, KeyInit,
@@ -38,6 +39,7 @@ struct Data {
     enabled: bool,
 }
 struct Store {
+    invite: Option<nearby::Invite>,
     path: PathBuf,
     data: Data,
 }
@@ -132,6 +134,7 @@ fn pairing(
             entries: store.data.entries.clone(),
         };
         store.save(&data)?;
+        store.invite = None;
         store.data = data;
     }
     let data = &store.data;
@@ -180,8 +183,11 @@ fn send(stream: &mut TcpStream, key: &Cipher, id: &str, entries: &History) -> Re
 }
 fn receive(stream: &mut TcpStream, key: &Cipher) -> Result<(String, History)> {
     let mut size = [0; 8];
-    let mut nonce = [0; 12];
     stream.read_exact(&mut size).map_err(error)?;
+    receive_body(stream, key, size)
+}
+fn receive_body(stream: &mut TcpStream, key: &Cipher, size: [u8; 8]) -> Result<(String, History)> {
+    let mut nonce = [0; 12];
     let len = u64::from_be_bytes(size);
     if len > 128 * 1024 * 1024 {
         return Err("sync exceeds 128 mb".into());
@@ -205,7 +211,12 @@ fn serve(mut stream: TcpStream, state: &Shared) -> Result<()> {
         store.data.key.clone()
     };
     let secret = cipher(&key)?;
-    let (id, incoming) = receive(&mut stream, &secret)?;
+    let mut size = [0; 8];
+    stream.read_exact(&mut size).map_err(error)?;
+    if &size == nearby::MAGIC {
+        return nearby::accept(&mut stream, state);
+    }
+    let (id, incoming) = receive_body(&mut stream, &secret, size)?;
     let entries = {
         let mut store = state.lock().map_err(error)?;
         if !store.data.enabled || store.data.key != key {
@@ -217,7 +228,7 @@ fn serve(mut stream: TcpStream, state: &Shared) -> Result<()> {
     send(&mut stream, &secret, &format!("reply-{id}"), &entries)
 }
 #[tauri::command]
-async fn sync_home(state: tauri::State<'_, Shared>) -> Result<()> {
+async fn sync_home(state: tauri::State<'_, Shared>, candidate: Option<String>) -> Result<()> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (host, key, entries) = {
@@ -231,9 +242,11 @@ async fn sync_home(state: tauri::State<'_, Shared>) -> Result<()> {
                 store.data.entries.clone(),
             )
         };
-        let mut stream =
-            TcpStream::connect_timeout(&address(&host)?.into(), Duration::from_secs(4))
-                .map_err(error)?;
+        let mut stream = TcpStream::connect_timeout(
+            &address(candidate.as_deref().unwrap_or(&host))?.into(),
+            Duration::from_secs(4),
+        )
+        .map_err(error)?;
         connection(&stream)?;
         let secret = cipher(&key)?;
         let id = Uuid::new_v4().to_string();
@@ -245,11 +258,32 @@ async fn sync_home(state: tauri::State<'_, Shared>) -> Result<()> {
         let mut store = state.lock().map_err(error)?;
         if store.data.enabled && store.data.key == key {
             store.merge(incoming)?;
+            if let Some(next) = candidate {
+                let old = std::mem::replace(&mut store.data.host, next);
+                if let Err(e) = store.save(&store.data) {
+                    store.data.host = old;
+                    return Err(e);
+                }
+            }
         }
         Ok(())
     })
     .await
     .map_err(error)?
+}
+#[tauri::command]
+fn effect(wave: String, volume: f64, strength: f64) {
+    #[cfg(target_os = "ios")]
+    unsafe {
+        extern "C" {
+            fn humm_play(wave: *const std::ffi::c_char, volume: f64, strength: f64);
+        }
+        if let Ok(data) = std::ffi::CString::new(wave) {
+            humm_play(data.as_ptr(), volume, strength)
+        }
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = (wave, volume, strength);
 }
 #[tauri::command]
 fn feedback(snapshot: String, tap: bool) {
@@ -285,7 +319,11 @@ pub fn run() {
                     ..Default::default()
                 }
             };
-            let store = Store { path, data };
+            let store = Store {
+                path,
+                data,
+                invite: None,
+            };
             store.save(&store.data)?;
             let state = Arc::new(Mutex::new(store));
             app.manage(state.clone());
@@ -294,6 +332,8 @@ pub fn run() {
                 if state.lock().unwrap().data.enabled {
                     if let Ok(listener) = std::net::TcpListener::bind(("0.0.0.0", PORT)) {
                         if listener.set_nonblocking(true).is_ok() {
+                            #[cfg(target_os = "linux")]
+                            let service = nearby::advertise();
                             while state.lock().unwrap().data.enabled {
                                 if let Ok((stream, peer)) = listener.accept() {
                                     if address(&peer.ip().to_string()).is_ok() {
@@ -303,6 +343,10 @@ pub fn run() {
                                     std::thread::sleep(Duration::from_millis(500));
                                 }
                             }
+                            #[cfg(target_os = "linux")]
+                            if let Some(service) = service {
+                                let _ = service.shutdown();
+                            }
                         }
                     }
                 }
@@ -311,10 +355,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            nearby::invite,
+            nearby::pair_home,
+            nearby::discover,
             entry_count,
             journal,
             pairing,
             sync_home,
+            effect,
             feedback
         ])
         .run(tauri::generate_context!())
@@ -345,6 +393,7 @@ mod tests {
         };
         let state = Arc::new(Mutex::new(Store {
             path: path.clone(),
+            invite: None,
             data,
         }));
         let phone: History = [(

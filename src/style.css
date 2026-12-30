@@ -451,3 +451,102 @@ output:not(:empty) {
     margin-bottom: 1.35em;
   }
 }
+
+.code {
+  font-size: 2em;
+  letter-spacing: 0.24em;
+  text-align: center;
+  color: var(--vt-accent);
+}
+.vt-setting .vt-group {
+  font-variant-numeric: tabular-nums;
+}
+.vt-setting input[type="range"] {
+  accent-color: var(--vt-accent);
+  width: min(31vw, 10rem);
+}
+.workspace[data-move="true"] {
+  animation: arrive 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes arrive {
+  from {
+    opacity: 0.35;
+    transform: translateX(var(--slide));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.workspace[data-move="true"]
+  :is(article, .caption, details[open] > :not(summary)) {
+  animation: unfold 0.24s ease-out;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.workspace[data-move="true"] :is(.task, .faces button, progress) {
+  transition:
+    transform 0.18s ease,
+    color 0.2s ease,
+    background 0.18s ease;
+}
+.workspace[data-move="true"] :is(.task, .faces button):active {
+  transform: scale(0.94);
+}
+@media (any-pointer: coarse), (max-width: 600px) {
+  .vt-shell .vt-mobile-nav[data-selected] {
+    inset: auto 0 0;
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+    border-inline: 0;
+    border-bottom: 0;
+    padding-bottom: max(4px, var(--vt-safe-bottom));
+    background: color-mix(in srgb, var(--vt-panel) 96%, transparent);
+  }
+  .vt-shell .vt-mobile-nav[data-selected]::before {
+    bottom: max(4px, var(--vt-safe-bottom));
+  }
+  .vt-shell:has(.vt-mobile-nav) {
+    --vt-nav-height: 68px;
+  }
+  .vt-main > .workspace > h1 {
+    margin-bottom: 1.8em;
+  }
+  .yearbar {
+    position: sticky;
+    top: var(--vt-safe-top);
+    z-index: 2;
+    background: var(--vt-bg);
+    padding: 0.35em 0;
+    font-size: 0.9em;
+  }
+  .month .current {
+    scroll-margin-bottom: var(--vt-nav-height);
+  }
+}
+.month button.current {
+  outline: 2px solid var(--vt-accent);
+  outline-offset: 1px;
+  font-weight: 700;
+}
+.month button.current:not(.filled) {
+  background: var(--vt-accent) !important;
+  color: var(--vt-bg);
+}
+@media (any-pointer: coarse), (max-width: 600px) {
+  .vt-main > .workspace > h1 {
+    margin-bottom: 2.2em;
+  }
+  .vt-shell .vt-mobile-nav[data-selected] {
+    transition: none;
+    animation: none;
+  }
+}

@@ -53,7 +53,7 @@ void main(){
  light=gl_VertexID==focus?1.:.78+depth*.22;
 }`;
 const fragment = `#version 300 es
-precision mediump float;
+precision highp float;
 uniform bool points;
 uniform bool focused;
 in vec3 color;
@@ -63,10 +63,13 @@ void main(){
  if(!points){result=vec4(.75,.66,.95,focused?.10:.27);return;}
  vec2 uv=(gl_PointCoord-.5)*2.;
  float radius=length(uv);
+ float edge=max(fwidth(radius),.004);
  if(radius>1.)discard;
- float core=1.-smoothstep(.49,.59,radius);
+ float core=1.-smoothstep(.54-edge,.54+edge,radius);
  float halo=.3*(1.-radius);
- vec3 tint=mix(color,vec3(1.),.45*(1.-smoothstep(0.,.52,length(uv+.17))));
+ vec3 normal=vec3(uv/.54,sqrt(max(0.,1.-dot(uv,uv)/.2916)));
+ float diffuse=max(0.,dot(normal,normalize(vec3(-.45,-.6,.8))));
+ vec3 tint=mix(color*(.73+.35*diffuse),vec3(1.),.55*pow(diffuse,12.));
  result=vec4(tint,light*max(core,halo));
 }`;
 

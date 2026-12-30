@@ -1,6 +1,6 @@
 [package]
 name="humm"
-version="0.4.1"
+version="0.5.0"
 edition="2021"
 description="A quiet journal for moods, small steps and growing ideas."
 
@@ -18,9 +18,13 @@ serde_json="1"
 chacha20poly1305="0.10"
 hex="0.4"
 uuid= {version="1",features= ["v4"] }
+spake2 = "0.4.0"
 
 [profile.dev]
 debug=0
 
 [features]
 custom-protocol= ["tauri/custom-protocol"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mdns-sd = "0.23.1"
