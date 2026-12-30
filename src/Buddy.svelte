@@ -128,11 +128,26 @@
           />
         </div>
         <div class="expression">
-          <span>{mood === 5 ? "^" : "●"}</span>{mood === 1
-            ? "︵"
-            : mood === 2
-              ? "﹏"
-              : "ᴗ"}<span>{mood === 5 ? "^" : "●"}</span>
+          <span>{mood === 5 ? "^" : "●"}</span>
+          <svg
+            width="0.68em"
+            height="0.54em"
+            viewBox="0 0 20 16"
+            aria-hidden="true"
+          >
+            <path
+              d={mood === 1
+                ? "M2 12 Q10 -1 18 12"
+                : mood === 2
+                  ? "M2 9 Q6 6 10 9 T18 9"
+                  : "M2 5 C3 16 17 16 18 5"}
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>{mood === 5 ? "^" : "●"}</span>
         </div>
       {/if}
     </div>
@@ -187,6 +202,9 @@
     text-shadow:
       0 0 6px var(--vt-bg),
       0 0 12px var(--vt-bg);
+  }
+  .expression svg {
+    filter: drop-shadow(0 0 3px var(--vt-bg));
   }
   .expression span {
     font-size: 0.68em;

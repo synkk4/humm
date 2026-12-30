@@ -1,6 +1,6 @@
 [package]
 name="humm"
-version="0.4.0"
+version="0.4.1"
 edition="2021"
 description="A quiet journal for moods, small steps and growing ideas."
 
