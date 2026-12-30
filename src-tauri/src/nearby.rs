@@ -1,17 +1,29 @@
 use super::*;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
+#[cfg(desktop)]
 use std::time::Instant;
 
 pub const MAGIC: &[u8; 8] = b"HUMMPAIR";
+#[cfg(desktop)]
 pub struct Invite {
     code: String,
     issued: Instant,
 }
 
+#[cfg(mobile)]
+pub struct Invite;
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn invite() -> Result<String> {
+    Err("open humm on your computer".into())
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 pub fn invite(state: tauri::State<Shared>) -> Result<String> {
     let mut store = state.lock().map_err(error)?;
-    if !cfg!(desktop) || !store.data.enabled {
+    if !store.data.enabled {
         return Err("enable home sync first".into());
     }
     // Never store a short code on disk or advertise it with the service.

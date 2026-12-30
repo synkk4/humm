@@ -2,6 +2,7 @@ body {
   background: var(--vt-bg);
 }
 .vt-shell {
+  overflow-x: clip;
   --vt-gap: 1.7em;
   --vt-space: 1.4em;
 }
@@ -516,9 +517,6 @@ output:not(:empty) {
   }
   .vt-shell:has(.vt-mobile-nav) {
     --vt-nav-height: 68px;
-  }
-  .vt-main > .workspace > h1 {
-    margin-bottom: 1.8em;
   }
   .yearbar {
     position: sticky;
